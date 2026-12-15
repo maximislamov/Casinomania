@@ -6,11 +6,11 @@ const path = require('node:path')
 const { pathToFileURL } = require('node:url')
 const { chromium } = require(process.env.PLAYWRIGHT_CORE || 'playwright-core')
 
-const fixturePath = process.argv[2]
+const [fixturePath, migratedBuild] = process.argv.slice(2)
 assert(fixturePath, 'Provide a path to the M0 v1 contract examples')
 const fixtures = JSON.parse(fs.readFileSync(fixturePath, 'utf8').replace(/^\uFEFF/, ''))
 assert.deepEqual(fixtures.map(({ name }) => name).sort(), ['guest', 'owner'])
-const offlineFile = path.resolve(__dirname, '../../../dist/Lucky8-3D.html')
+const offlineFile = migratedBuild ? path.resolve(migratedBuild) : path.resolve(__dirname, '../../../dist/Lucky8-3D.html')
 assert(fs.existsSync(offlineFile), 'Build the offline HTML with build.py first')
 const url = pathToFileURL(offlineFile).href
 const viewport = { width: 1440, height: 900 }
@@ -92,7 +92,10 @@ async function privateDoor(page) {
   assert.match(await page.locator('.world-progress-copy').innerText(), /Direktor/)
 }
 
-async function runCase(browser, name, legacy) {
+const migratedSave = (page) => page.evaluate(() => JSON.parse(localStorage.getItem('lucky8.v2')))
+const readWorld = (page, save) => page.evaluate((state) => window.Lucky8Save.readWorld(state), save)
+
+async function runCase(browser, { name, legacy, world }) {
   const context = await browser.newContext({ offline: true, viewport })
   const remoteRequests = []
   context.on('request', (request) => {
@@ -117,6 +120,9 @@ async function runCase(browser, name, legacy) {
   }
   try {
     const page = await open(legacy)
+    if (migratedBuild && legacy) {
+      assert.deepEqual(await readWorld(page, await migratedSave(page)), world)
+    }
     const positions = await casinoRoundTrip(page)
     await page.close()
     const reopened = await open()
@@ -133,6 +139,16 @@ async function runCase(browser, name, legacy) {
         assert.deepEqual(save.tycoon.slots, legacy.tycoon.slots)
         assert.equal(save.tycoon.staff, legacy.tycoon.staff)
       }
+      if (migratedBuild) {
+        assert.deepEqual(save, legacy, 'The original v1 save remains an untouched backup')
+        const persisted = await migratedSave(reopened)
+        assert.equal(persisted.balance, legacy.balance)
+        assert.equal(persisted.duelBalance, legacy.duelBalance)
+        assert.equal(persisted.guestBalance, legacy.guestBalance)
+        const restoredWorld = await readWorld(reopened, persisted)
+        assert.deepEqual(restoredWorld.plots, world.plots)
+        assert.deepEqual(restoredWorld.venues.map(({ id }) => id), world.venues.map(({ id }) => id))
+      }
     }
     if (legacy?.tycoon.owned) await privateDoor(reopened)
     assert.deepEqual(remoteRequests, [])
@@ -146,9 +162,9 @@ async function runCase(browser, name, legacy) {
 async function main() {
   const browser = await chromium.launch({ channel: 'chrome', chromiumSandbox: true })
   try {
-    console.log(`Chrome ${browser.version()}, viewport ${viewport.width}×${viewport.height}, offline file`)
-    await runCase(browser, 'fresh')
-    for (const { name, legacy } of fixtures) await runCase(browser, name, legacy)
+    console.log(`Chrome ${browser.version()}, viewport ${viewport.width}×${viewport.height}, offline file: ${offlineFile}`)
+    await runCase(browser, { name: 'fresh' })
+    for (const fixture of fixtures) await runCase(browser, fixture)
   } finally {
     await browser.close()
   }
