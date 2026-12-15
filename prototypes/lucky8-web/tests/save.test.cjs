@@ -1,0 +1,92 @@
+'use strict'
+
+const assert = require('node:assert/strict')
+const { readFileSync } = require('node:fs')
+const { join } = require('node:path')
+const { test } = require('node:test')
+const vm = require('node:vm')
+const fixtures = require('./contracts/m0-v1.json')
+
+const sandbox = vm.createContext({ window: {} })
+for (const path of ['tycoon.js', 'domain/save.js']) {
+  const filename = join(__dirname, '..', path)
+  vm.runInContext(readFileSync(filename, 'utf8'), sandbox, { filename })
+}
+const { loadOrMigrate, readWorld } = sandbox.window.Lucky8Save
+const v1Key = 'lucky8.v1'
+const v2Key = 'lucky8.v2'
+const isGame = (id) => ['coin', 'dice', 'plinko', 'slots'].includes(id)
+const json = (value) => JSON.parse(JSON.stringify(value))
+
+function storage(legacy, v2 = null) {
+  const values = new Map([[v1Key, JSON.stringify(legacy)], [v2Key, v2]])
+  const writes = []
+  return {
+    getItem: (key) => values.get(key) ?? null,
+    setItem(key, value) {
+      writes.push(key)
+      values.set(key, value)
+    },
+    writes,
+  }
+}
+
+for (const { name, legacy, world } of fixtures) {
+  test(`imports the ${name} once, preserving progress and the v1 backup`, () => {
+    const disk = storage(legacy)
+    const backup = disk.getItem(v1Key)
+    const first = loadOrMigrate(disk, isGame)
+    assert.equal(first.status, 'migrated')
+    assert.equal(first.state.schemaVersion, 2)
+    assert.deepEqual(json(readWorld(first.state)), world)
+    for (const key of ['duelBalance', 'guestBalance', 'history', 'favorites', 'bet', 'sound', 'count', 'wins', 'best']) {
+      assert.deepEqual(json(first.state[key]), legacy[key], key)
+    }
+    const second = loadOrMigrate(disk, isGame)
+    assert.equal(second.status, 'v2')
+    assert.deepEqual(json(second.state), json(first.state))
+    assert.equal(disk.getItem(v1Key), backup)
+    assert.deepEqual(disk.writes, [v2Key])
+  })
+}
+
+test('a failed write leaves v1 intact and permits a retry', () => {
+  const { legacy, world } = fixtures[1]
+  const disk = storage(legacy)
+  const backup = disk.getItem(v1Key)
+  const result = loadOrMigrate({
+    getItem: disk.getItem,
+    setItem() { throw new Error('Quota exceeded') },
+  }, isGame)
+  assert.equal(result.status, 'write-failed')
+  assert.deepEqual(json(readWorld(result.state)), world)
+  assert.equal(disk.getItem(v1Key), backup)
+  assert.equal(disk.getItem(v2Key), null)
+  assert.equal(loadOrMigrate(disk, isGame).status, 'migrated')
+})
+
+test('corrupt legacy data does not create a v2 save', () => {
+  const disk = storage({ balance: -1 })
+  assert.equal(loadOrMigrate(disk, isGame).status, 'empty')
+  assert.deepEqual(disk.writes, [])
+})
+
+test('corrupt or newer v2 data is not overwritten with a legacy backup', () => {
+  for (const previous of ['{', '{"schemaVersion":3}']) {
+    const disk = storage(fixtures[1].legacy, previous)
+    const result = loadOrMigrate(disk, isGame)
+    assert.equal(result.status, 'blocked')
+    assert.deepEqual(json(readWorld(result.state)), fixtures[1].world)
+    assert.equal(disk.getItem(v2Key), previous)
+    assert.deepEqual(disk.writes, [])
+  }
+})
+
+test('a world view cannot modify the saved state', () => {
+  const { state } = loadOrMigrate(storage(fixtures[1].legacy), isGame)
+  const view = readWorld(state)
+  view.plots[0].venueId = null
+  view.venues[0].slots[0] = null
+  view.venues[0].staff[0].count = 0
+  assert.deepEqual(json(readWorld(state)), fixtures[1].world)
+})

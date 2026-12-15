@@ -1,0 +1,69 @@
+[
+  {
+    "name": "guest",
+    "legacy": {
+      "balance": 1250000,
+      "duelBalance": 1040000,
+      "guestBalance": 960000,
+      "favorites": ["dice"],
+      "history": [{"id": "coin", "time": 1700000000000, "stake": 200, "net": 20000}],
+      "bet": 200,
+      "sound": false,
+      "count": 1,
+      "wins": 1,
+      "best": 20000,
+      "tycoon": {"owned": false}
+    },
+    "world": {
+      "revision": 0,
+      "balance": 1250000,
+      "plots": [{"id": "plot-08", "venueId": null}],
+      "venues": [],
+      "clock": {"day": 1, "phase": "day", "elapsedMs": 0, "canSleep": false},
+      "raid": null,
+      "goals": {"ownsLucky8": false, "allPlotsBuilt": false}
+    }
+  },
+  {
+    "name": "owner",
+    "legacy": {
+      "balance": 23000,
+      "duelBalance": 1040000,
+      "guestBalance": 960000,
+      "favorites": ["slots", "plinko"],
+      "history": [{"id": "dice", "time": 1700000000000, "stake": 100, "net": -10000}],
+      "bet": 100,
+      "sound": true,
+      "count": 1,
+      "wins": 0,
+      "best": 0,
+      "tycoon": {
+        "owned": true,
+        "slots": ["slots", null, "dice", null, "plinko", null, null, null],
+        "staff": 2,
+        "guests": 23,
+        "vault": -12000,
+        "lastNet": -15000
+      }
+    },
+    "world": {
+      "revision": 0,
+      "balance": 23000,
+      "plots": [{"id": "plot-08", "venueId": "club-08"}],
+      "venues": [{
+        "id": "club-08",
+        "plotId": "plot-08",
+        "kind": "casino",
+        "staff": [{"role": "legacy", "count": 2}],
+        "slots": ["slots", null, "dice", null, "plinko", null, null, null],
+        "guests": 23,
+        "vault": -12000,
+        "lastNet": -15000,
+        "protection": []
+      }],
+      "clock": {"day": 1, "phase": "day", "elapsedMs": 0, "canSleep": false},
+      "raid": null,
+      "goals": {"ownsLucky8": false, "allPlotsBuilt": false}
+    }
+  }
+]
