@@ -1,5 +1,25 @@
 # Casinomania project instructions
 
+## Assignment and decision rights
+
+The user sets priorities and decides gameplay requirements. Before implementing a major feature, Devin presents the [development plan](TASKS.md), discusses it with the user and records the agreed scope. Both agents ask about missing requirements before implementing dependent behavior.
+
+| Owner | Responsibilities | Review focus |
+| --- | --- | --- |
+| Devin, lead developer | Architecture, core systems, persistence, build, technical documentation, planning and code quality | Contracts, save compatibility, economy, tests and integration |
+| OpenCode | Assigned world, UI, controls, art and minigame modules, plus their verification | User flows, rendering, input, cleanup and offline behavior |
+
+Use the [architecture map](ARCHITECTURE.md) for file ownership and API shapes. Check the [game design](GAME_DESIGN.md) before changing behavior. Ownership identifies a reviewer and default editor. The user assigns actual work.
+
+## Parallel work protocol
+
+1. Check open PRs and assignments. Use a separate worktree and feature branch per agent and task, named `devin/<task>` or `opencode/<task>`. Publish the task ID, owner, paths and dependencies in a GitHub issue or draft PR before concurrent edits.
+2. Keep one writer per file. Devin maintains shared planning documents. OpenCode posts progress and documentation changes for shared files in its PR. If a path overlaps, agree on one editor or sequence the changes. Preserve local edits and stop for substantive conflicts. Never reset, force-push or overwrite another agent's work.
+3. For a shared interface change, Devin documents the caller, inputs, units, success and failure examples, compatibility and merge order. OpenCode can develop against those examples with a local test double. Land a compatible provider first, then verify the consumer against it. Keep the old contract until all callers migrate.
+4. Request review from the other agent through the PR. Include the user decision, scope, actual check results, gaps and dependent PRs. Address review findings on your own branch. Recheck integration after dependencies land.
+
+## Prototype constraints and checks
+
 - Read [the game handoff](docs/game-handoff.md) for the current behavior,
   architecture, and known verification gaps.
 - `prototypes/lucky8-web` is the playable reference. Keep it separate from any
