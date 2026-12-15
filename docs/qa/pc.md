@@ -35,28 +35,35 @@ Der Test setzt nur `legacy` unter `lucky8.v1` und nur im ersten Tab.
 | Tab schließen und Datei im selben Browserkontext neu öffnen | HTML startet offline an der ursprünglichen Position auf der Straße; v1-Guthaben und Besitz bleiben erhalten | Bestanden: `x = 0, z = 7`; vorhandene Spieler-, Duell- und Gastguthaben bleiben getrennt und erhalten |
 | Als Besitzer nach Neustart `D` in Richtung Objekt 08, dann `W` und `E` bei „Privatcasino betreten“ | Besitzer betritt Club 08; Automaten, Personaldaten und Rang stammen aus dem alten Stand | Bestanden |
 
-## Wiederholen
+## M0 wiederholen
+
+Für den Referenzlauf den integrierten M0-Stand `a80c54e` verwenden. Der
+M0-Test läuft noch zur damaligen Club-08-Tür rechts neben Lucky8. Seit M1
+liegt die Tür auf der anderen Straßenseite; dafür gibt es einen eigenen Lauf.
 
 Benötigt Python, Node.js, Google Chrome und `playwright-core` 1.55.0.
 Playwright kann außerhalb des Repositories installiert werden; der Test
 verwendet das vorhandene Chrome und lädt keinen Browser herunter.
-Beispiel für PowerShell ab Repository-Wurzel:
+Beispiel für PowerShell ab Repository-Wurzel. Quellstand und HTML werden
+in ein separates temporäres Verzeichnis geschrieben:
 
 ```powershell
-python prototypes/lucky8-web/build.py
-node --test prototypes/lucky8-web/tests/tycoon.test.cjs
-git fetch origin
-$qa = Join-Path ([System.IO.Path]::GetTempPath()) 'lucky8-m0o-qa'
-New-Item -ItemType Directory -Force $qa | Out-Null
+$qa = Join-Path ([System.IO.Path]::GetTempPath()) "lucky8-qa-$([guid]::NewGuid())"
+New-Item -ItemType Directory $qa | Out-Null
+$archive = Join-Path $qa 'm0.zip'
+git archive --format=zip --output=$archive a80c54e
+Expand-Archive -LiteralPath $archive -DestinationPath (Join-Path $qa 'm0')
+$m0 = Join-Path $qa 'm0/prototypes/lucky8-web'
 npm install --prefix $qa playwright-core@1.55.0
 $env:PLAYWRIGHT_CORE = Join-Path $qa 'node_modules/playwright-core'
-$fixtures = Join-Path $qa 'm0-v1.json'
-git show '6ae1658128444cd9bc6cba30b162c9ac8c7374a2:prototypes/lucky8-web/tests/contracts/m0-v1.json' |
-  Set-Content -Encoding utf8 -LiteralPath $fixtures
-node prototypes/lucky8-web/tests/ui/baseline/pc.cjs $fixtures
+python "$m0/build.py"
+node --test "$m0/tests/tycoon.test.cjs"
+node "$m0/tests/ui/baseline/pc.cjs" "$m0/tests/contracts/m0-v1.json" "$m0/dist/Lucky8-3D.html"
 ```
 
-Gemessen: Offline-Build erfolgreich (SHA-256
+Der archivierte Stand `a80c54e` bestand alle drei Browserfälle (HTML-SHA-256
+`AD59A4E3D13C2971C5CC9BA72DF390B5EA9836760B8FBAAF3031E52E22600F6E`).
+Historische Messung auf `04e4521`: Offline-Build erfolgreich (SHA-256
 `BC753167B916C59F40758BCC688D23D81D9A8882F7D37B37914F2472E39A5677`),
 13 Modelltests grün und alle drei Browserfälle bestanden.
 Der Nachweis gilt für einen neuen Tab im selben Browserprofil, nicht
@@ -77,6 +84,31 @@ im aktiven v2-Stand beim Offline-Wiederöffnen erhalten; die ursprünglichen
 v1-Daten bleiben unverändert. Schichtabhängige Werte können sich ändern.
 Dieser Vergleich ersetzt nicht Devins Integrationsprüfung des finalen PR-Stands.
 
+## M1 · Baufläche gegenüber und neuer Eingang
+
+Der M1-Rundgang verwendet den neuen Weg und benötigt einen Build mit **M1D
+und M1O**. Nach der Integration beide Befehle ab Repository-Wurzel ausführen. `PLAYWRIGHT_CORE`
+wie oben setzen, falls die Bibliothek außerhalb des Repositories liegt.
+
+```powershell
+python prototypes/lucky8-web/build.py
+node prototypes/lucky8-web/tests/ui/m1/pc.cjs
+```
+
+Vor der Integration kann dem Skript stattdessen der absolute Pfad zum
+HTML-Artefakt eines separaten gemeinsamen Prüf-Builds übergeben werden.
+In Chrome 158 bei 1440 × 900 und emulierter Netztrennung wurden geprüft:
+
+1. Frischer Start mit 10.000 Spielchips: Der Baupreis von 15.000 Chips ist
+   sichtbar, der Bau ist gesperrt.
+2. Von der öffentlichen Halle über die Straße zur neuen Fläche: Ein
+   erzwungener Schreibfehler ändert weder Besitz noch Guthaben. Der Retry
+   eröffnet `club-08` mit Lucky 7 für 15.000 Chips. Nach einer Lucky-7-Runde
+   geht es an dieselbe X/Z-Position zurück. Der Ausgang führt vor Club 08;
+   nach dem Neuladen ist dieselbe Tür erneut nutzbar.
+3. Alter Besitzerspielstand ohne WebGL: Club 08 und sein Automat sind über
+   die Textnavigation erreichbar, ohne den Bau nochmals abzubuchen.
+
 ## Duelle und offene Prüfungen
 
 - **Ist auf `04e4521`:** Coin Clash, Dice Duel, 21 Blitz und Gold Rush sind
@@ -87,5 +119,6 @@ Dieser Vergleich ersetzt nicht Devins Integrationsprüfung des finalen PR-Stands
   Duellguthaben bleiben erhalten und vom normalen Spielguthaben getrennt.
 - **Offen:** Installer, Bot-Spielabläufe, vollständige Minispiel-Abnahme,
   visuelle Prüfung der Kamera am interaktiven Fenster und weitere Browser
-  oder Hardware. Hier wurde nur ein Minispiel geöffnet und ohne Einsatz
-  verlassen. Kein vollständiger Neustart des Browserprozesses wurde geprüft.
+  oder Hardware. In M0 wurde Lucky 7 nur geöffnet und ohne Einsatz verlassen;
+  M1 prüft eine abgeschlossene Lucky-7-Runde. Kein vollständiger Neustart
+  des Browserprozesses wurde geprüft.
