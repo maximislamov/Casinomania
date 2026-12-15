@@ -9,9 +9,9 @@
   const PADS = [[-3.6, 4.1], [3.6, 4.1], [-7.6, 4.1], [7.6, 4.1],
     [-3.6, -3], [3.6, -3], [-7.6, -3], [7.6, -3]]
   const AREAS = {
-    street: { code: '01', name: 'Mitternachtsmeile', bounds: [-11.8, 12.2, 0.12, 12.2],
-      guide: 'Geradeaus: Lucky8 · Rechts: Objekt 08',
-      hint: 'Geh auf das Lucky8-Schild oder auf Objekt 08 zu.' },
+    street: { code: '01', name: 'Mitternachtsmeile', bounds: [-11.8, 12.2, 0.12, 20.2],
+      guide: 'Lucky8 im Norden · Grundstück 08 gegenüber',
+      hint: 'W / ↑ führt zu Lucky8. S / ↓ führt über die Straße zu Grundstück 08.' },
     casino: { code: '02', name: 'Lucky8 Spielhalle', bounds: [-11.3, 11.3, -7.7, 10.75],
       guide: 'Klassiker vorn · Arcade und Duelle dahinter',
       hint: 'Geh zu einem Tisch oder Automaten, um das Spiel zu öffnen.' },
@@ -22,7 +22,16 @@
   const MILESTONES = [null, { name: 'Direktor', guests: 20 }, { name: 'CEO', guests: 60 }]
   const xzTarget = (key, kind, x, z, labelY) => ({ key, kind, x, z, labelY })
   const ENTRANCE = xzTarget('entrance', 'entrance', 0, 0, 2.35)
-  const PARCEL = xzTarget('parcel', 'parcel', 7, 0, 2.35)
+  const PLOT_ID = 'plot-08'
+  const PARCEL = xzTarget(PLOT_ID, 'parcel', 0, 14.2, 1.65)
+  const PARCEL_FOOTPRINT = { x: 0, z: 17.15, w: 4.4, d: 4.15 }
+  const PARCEL_RETURN = { area: 'street', x: PARCEL.x, z: PARCEL.z - 0.7, facing: 0 }
+  const BUILD_MESSAGES = Object.freeze({
+    PLOT_OCCUPIED: 'Dieses Grundstück ist bereits bebaut.',
+    INSUFFICIENT_FUNDS: 'Dir fehlen Spielchips für den Bau. Spiele in der Lucky8-Halle, um mehr zu verdienen.',
+    STALE_REVISION: 'Das Angebot wurde aktualisiert. Prüfe den Preis und versuche es erneut.',
+    SAVE_FAILED: 'Der Bau wurde nicht gespeichert. Bitte versuche es erneut.',
+  })
   const EXIT = xzTarget('exit', 'exit', 0, 10, 0.72)
   const OFFICE = xzTarget('office', 'office', 0, 1, 2.23)
   const PAD_TARGETS = PADS.map(([x, z], index) => ({ ...xzTarget(`pad-${index + 1}`, 'pad', x, z, 2.1), index }))
@@ -221,8 +230,8 @@
       }
       ctx.globalAlpha = 1
     })
-    box(fixed, INK, 0, -0.23, -2, 52, 0.32, 38)
-    ground(fixed, asphalt, 0, -0.081, 9.9, 38, 10.7)
+    box(fixed, INK, 0, -0.23, 3.5, 52, 0.32, 58)
+    ground(fixed, asphalt, 0, -0.081, 8.82, 38, 8.52)
     box(fixed, 0x455459, 0, -0.097, 1.97, 27, 0.17, 5.36)
     box(fixed, 0x75807a, 0, -0.044, 4.63, 27, 0.13, 0.19)
     box(fixed, 0x35474c, 0, -0.075, 14.1, 35, 0.12, 2.1)
@@ -230,8 +239,10 @@
       box(fixed, 0x34454b, i, -0.005, 1.92, 0.023, 0.015, 5.22)
     }
     for (const z of [0.26, 1.32, 2.38, 3.44, 4.48]) box(fixed, 0x314249, 0, -0.004, z, 26.8, 0.015, 0.022)
-    for (let i = -6; i <= 6; i++) box(fixed, 0xa3936e, i * 2.4, -0.072, 9.26, 1.32, 0.02, 0.055)
-    for (let i = -2; i <= 2; i++) box(fixed, 0xa5a291, i * 0.46, -0.071, 5.83, 0.22, 0.02, 2.31)
+    for (let i = -6; i <= 6; i++) {
+      if (i !== 0) box(fixed, 0xa3936e, i * 2.4, -0.072, 9.26, 1.32, 0.02, 0.055)
+    }
+    for (let i = -2; i <= 2; i++) box(fixed, 0xa5a291, i * 0.46, -0.071, 8.83, 0.22, 0.02, 8.36)
     for (const side of [-1, 1]) {
       box(fixed, 0x8e7c58, side * 3.22, -0.069, 6.33, 3.24, 0.016, 0.052)
       box(fixed, 0x8e7c58, side * 4.82, -0.069, 5.55, 0.052, 0.016, 1.55)
@@ -241,15 +252,19 @@
       for (const x of [-1.30, 1.30]) box(fixed, brass, x, 0.021, z, 0.031, 0.012, 0.69)
     }
     const skyline = [4.7, 6.3, 3.8, 5.5, 4.1, 6.7, 4.9, 3.7, 6.2, 4.9, 3.6, 5.5, 4.5]
-    for (const [i, h] of skyline.entries()) {
-      const x = (i - 6) * 2.8
-      const z = -13 - (i % 3)
-      box(fixed, i % 2 ? 0x1b303d : 0x223747, x, h / 2 - 0.12, z, 2.54, h, 2.15)
-      box(fixed, 0x233743, x, h - 0.12, z, 1.9, 0.23, 1.72)
-      for (let j = 1; j < h - 0.4; j += 0.55) {
-        for (let col = -1; col <= 1; col++) {
-          if ((Math.round(j * 19) + col + i) % 4 === 0) {
-            box(fixed, (i + col) % 3 === 0 ? 0x61543d : 0x3b6667, x + col * 0.58, j, z + 1.083, 0.23, 0.24, 0.016)
+    for (const south of [false, true]) {
+      for (const [i, height] of skyline.entries()) {
+        const x = (i - 6) * 2.8
+        const z = south ? 25 + i % 3 : -13 - i % 3
+        const h = south ? height * 0.77 : height
+        const windowsZ = z + (south ? -1.083 : 1.083)
+        box(fixed, i % 2 ? 0x1b303d : 0x223747, x, h / 2 - 0.12, z, 2.54, h, 2.15)
+        box(fixed, 0x233743, x, h - 0.12, z, 1.9, 0.23, 1.72)
+        for (let j = 1; j < h - 0.4; j += 0.55) {
+          for (let col = -1; col <= 1; col++) {
+            if ((Math.round(j * 19) + col + i) % 4 === 0) {
+              box(fixed, (i + col) % 3 === 0 ? 0x61543d : 0x3b6667, x + col * 0.58, j, windowsZ, 0.23, 0.24, 0.016)
+            }
           }
         }
       }
@@ -316,10 +331,7 @@
 
     facade(7, 4.4, 3.64, mint)
     door(7, 1.57, mint)
-    box(fixed, brass, 7, 2.98, -0.37, 3.44, 0.97, 0.25)
-    box(fixed, mint, 7, 2.455, -0.17, 3.40, 0.049, 0.098)
-    box(fixed, TEAL, 7, 0.03, 0.89, 2.07, 0.08, 1.77)
-    light(T, fixed, MINT, 15, 6, 7, 2.62, 1.32)
+    sign(fixed, 'ARKADEN', '', MINT, 7, 2.98, -0.229, 3.35, 0.88)
     facade(-7.65, 5.17, 3.81, mint)
     sign(fixed, 'NACHTLINIE', 'L O U N G E', MINT, -7.65, 2.96, -0.318, 3.91, 1.04)
     box(fixed, 0x284e53, -7.65, 1.44, -0.41, 4.12, 1.73, 0.13)
@@ -328,7 +340,7 @@
       box(fixed, i % 2 ? gold : mint, -7.65 + i * 0.57 + 0.14, 1.05, -0.31, 0.22, 0.061, 0.09)
     }
     facade(11.55, 3.72, 4.32, gold)
-    sign(fixed, '08', 'MITTERNACHT', GOLD, 11.55, 3.42, -0.31, 2.8, 1.16)
+    sign(fixed, 'MEILE', 'MITTERNACHT', GOLD, 11.55, 3.42, -0.31, 2.8, 1.16)
 
     for (const x of [-10.35, -4.55, 4.65, 10.43]) {
       const z = 4.18
@@ -359,10 +371,38 @@
     }
     block(-5.65, 6.56, 4, 1.8)
 
+    const { x, z, w, d } = PARCEL_FOOTPRINT
+    const front = z - d / 2
+    block(x, z, w, d)
+    box(fixed, 0x455459, x, -0.092, z, 6.1, 0.18, 5.94)
+    box(fixed, 0x75807a, x, -0.045, 13.04, 27, 0.13, 0.19)
+    box(fixed, WINE, x, 0.007, 14, 1.92, 0.022, 1.94)
     kit.batch(fixed)
-    const lease = sign(fixed, 'OBJEKT 08', 'LIZENZ  ·  PRIVATCASINO', MINT, 7, 2.98, -0.229, 3.35, 0.88)
-    const privateSign = sign(fixed, 'CLUB 08', 'DEIN PRIVATCASINO', MINT, 7, 2.98, -0.229, 3.35, 0.88)
-    return { group: fixed, blockers, update(state) { lease.visible = !state.owned; privateSign.visible = state.owned } }
+
+    const vacant = group()
+    box(vacant, 0x263e3a, x, 0.015, z, w, 0.04, d)
+    for (const edge of [front, z + d / 2]) {
+      box(vacant, brass, x, 0.41, edge, w, 0.07, 0.08)
+      for (const post of [-1, 0, 1]) box(vacant, TEAL, x + post * w / 2, 0.39, edge, 0.12, 0.78, 0.12)
+    }
+    for (const side of [-1, 1]) box(vacant, brass, x + side * w / 2, 0.41, z, 0.08, 0.07, d)
+    sign(vacant, 'GRUNDSTÜCK 08', 'FREIE BAUFLÄCHE', MINT, x, 0.82, front - 0.06, 2.48, 0.68).rotation.y = Math.PI
+
+    const club = group()
+    box(club, 0x244048, x, 1.59, z, w, 3.18, d)
+    box(club, brass, x, 3.16, z, w + 0.12, 0.13, d + 0.12)
+    box(club, TEAL, x, 3.24, z, w + 0.06, 0.06, d + 0.06)
+    box(club, brass, x, 1.08, front - 0.03, 1.57, 2.16, 0.12)
+    box(club, INK, x, 1.08, front - 0.11, 1.42, 2.05, 0.075)
+    for (const side of [-1, 1]) {
+      box(club, TEAL, x + side * 0.37, 1.08, front - 0.16, 0.67, 1.98, 0.06)
+      box(club, brass, x + side * 0.13, 1.04, front - 0.203, 0.047, 0.31, 0.06)
+      box(club, brass, x + side * 1.8, 1.58, front - 0.07, 0.11, 2.85, 0.16)
+      box(club, mint, x + side * 1.8, 1.76, front - 0.16, 0.071, 0.93, 0.05)
+    }
+    sign(club, 'CLUB 08', 'DEIN PRIVATCASINO', MINT, x, 2.67, front - 0.115, 3.19, 0.84).rotation.y = Math.PI
+    fixed.add(kit.batch(vacant), kit.batch(club))
+    return { group: fixed, blockers, update(owned) { vacant.visible = !owned; club.visible = owned } }
   }
 
   function carpet(kit) {
@@ -811,24 +851,31 @@
       }
       function follow(position, dt, snap) {
         const narrow = camera.aspect < 1.37
-        const y = area === 'street' ? 5.85 : 6.53
+        // Orbit to the street side of the south facade, so the doorway and
+        // avatar stay visible. Movement remains aligned to the street.
+        const crossing = area === 'street' ? clamp((position.z - 8) / 4, 0, 1) : 0
+        const angle = Math.PI * crossing * crossing * (3 - 2 * crossing)
+        const side = Math.sin(angle)
+        const depth = Math.cos(angle)
+        const y = area === 'street' ? 5.85 + crossing * 0.6 : 6.53
         const offset = narrow ? 7.48 : 8.02
         const rate = snap ? 1 : 1 - Math.exp(-dt * 8.7)
-        camera.position.x += (position.x + 0.13 - camera.position.x) * rate
+        camera.position.x += (position.x + 0.13 + side * offset - camera.position.x) * rate
         camera.position.y += (y - camera.position.y) * rate
-        camera.position.z += (position.z + offset - camera.position.z) * rate
-        look.x += (position.x + (area === 'street' ? 0.25 : 0) - look.x) * rate
+        camera.position.z += (position.z + depth * offset - camera.position.z) * rate
+        look.x += (position.x + (area === 'street' ? 0.25 : 0) - side * 2.85 - look.x) * rate
         look.y += ((area === 'street' ? 1.48 : 0.94) - look.y) * rate
-        look.z += (position.z - 2.85 - look.z) * rate
+        look.z += (position.z - depth * 2.85 - look.z) * rate
         camera.lookAt(look)
       }
       return {
         canvas: renderer.domElement,
-        enter(position, state, tier) {
+        enter(position, state, tier, ownsParcel) {
           if (world) scene.remove(world.group)
           area = position.area
           world = areas[area] ||= area === 'street' ? makeStreet(T, kit) : makeInterior(T, kit, area, games)
-          world.update?.(state, tier)
+          if (area === 'street') world.update(ownsParcel)
+          else world.update?.(state, tier)
           scene.background = new T.Color(area === 'street' ? 0x172a39 : 0x17242a)
           scene.fog = new T.Fog(scene.background, area === 'street' ? 18 : 20, area === 'street' ? 46 : 49)
           scene.add(world.group)
@@ -836,8 +883,8 @@
           avatar.root.rotation.y = position.facing
           follow(position, 0, true)
         },
-        refresh(state, tier) {
-          areas.street?.update(state, tier)
+        refresh(state, tier, ownsParcel) {
+          areas.street?.update(ownsParcel)
           areas.owner?.update(state, tier)
         },
         shift(served) { if (area === 'owner') world.shift(served, performance.now() / 1000) },
@@ -912,8 +959,21 @@
     const signed = (value) => `${value > 0 ? '+' : ''}${format(value)}`
     let snapshot = options.read()
     let rank = tycoon.tier(snapshot.tycoon)
+    // The pre-M1 host still exposes the original license action.
+    const usesBuildContract = typeof options.readWorld === 'function' && typeof options.dispatch === 'function'
+    let construction = usesBuildContract ? options.readWorld() : null
+    const ownsParcel = () => usesBuildContract
+      ? construction.plots.some((plot) => plot.id === PLOT_ID && plot.venueId)
+      : snapshot.tycoon.owned
+    const buildOffer = () => {
+      if (usesBuildContract) {
+        return construction.offers?.find(({ type, targetId, kind }) => type === 'build' && targetId === PLOT_ID && kind === 'casino')
+      }
+      const enabled = snapshot.balance >= tycoon.COST
+      return { price: tycoon.COST, enabled, reason: enabled ? null : 'INSUFFICIENT_FUNDS' }
+    }
     let position = { ...locationInWorld }
-    if (position.area === 'owner' && !snapshot.tycoon.owned) position = { area: 'street', x: 7, z: 1.65, facing: Math.PI }
+    if (position.area === 'owner' && !ownsParcel()) position = { ...PARCEL_RETURN }
 
     const section = element('section', 'world-shell')
     section.id = 'lucky-world'
@@ -1078,9 +1138,15 @@
       const state = snapshot.tycoon
       switch (target.kind) {
         case 'entrance': return { label: 'Lucky8', title: 'Lucky8 Spielhalle', caption: 'Lucky8 betreten', detail: '12 Spiele mit Spielchips', tint: GOLD }
-        case 'parcel': return state.owned
-          ? { label: 'Club 08', title: 'Dein Privatcasino', caption: 'Privatcasino betreten', detail: 'Bereit für deine nächste Schicht', tint: MINT }
-          : { label: 'Objekt 08', title: 'Objekt 08 · Privatcasino', caption: 'Lizenz kaufen', detail: `Einmalig ${playersChips(tycoon.COST)} · Lucky 7 inklusive`, tint: MINT }
+        case 'parcel': {
+          if (ownsParcel()) {
+            return { label: 'Club 08', title: 'Dein Privatcasino', caption: 'Privatcasino betreten', detail: 'Bereit für deine nächste Schicht', tint: MINT }
+          }
+          const offer = buildOffer()
+          return { label: 'Grundstück 08', title: 'Freie Baufläche', caption: 'Bauangebot ansehen',
+            detail: offer?.price != null ? `${playersChips(offer.price)} · Lucky 7 inklusive` : 'Kein Bauangebot verfügbar',
+            tint: MINT }
+        }
         case 'exit': return { label: 'Ausgang', title: 'Ausgang', caption: 'Zur Straße', detail: 'Zurück auf die Mitternachtsmeile', tint: MINT }
         case 'office': return { label: 'Büro', title: 'Büro · Kasse & Team', caption: 'Büro öffnen', detail: 'Schichten prüfen, Chips abholen oder Personal einstellen', tint: GOLD }
         case 'game': {
@@ -1179,7 +1245,7 @@
 
     function buildFallback() {
       const state = snapshot.tycoon
-      const key = `${position.area}:${state.owned}:${rank.capacity}:${state.slots.join(',')}`
+      const key = `${position.area}:${ownsParcel()}:${buildOffer()?.price}:${rank.capacity}:${state.slots.join(',')}`
       if (fallbackKey === key) return
       fallbackKey = key
       const oldFocus = fallbackList.contains(document.activeElement) ? document.activeElement.dataset.worldTarget : ''
@@ -1191,7 +1257,7 @@
         else {
           const button = actionButton(info.caption, () => {
             position.x = target.x
-            position.z = Math.min(AREAS[position.area].bounds[3], target.z + 1.5)
+            position.z = target.kind === 'parcel' ? PARCEL_RETURN.z : Math.min(AREAS[position.area].bounds[3], target.z + 1.5)
             position.facing = 0
             activate(target, button)
           }, false)
@@ -1209,16 +1275,19 @@
     function setProgress() {
       const { balance, tycoon: state } = snapshot
       walletValue.textContent = format(balance)
-      if (!state.owned) {
+      if (!ownsParcel()) {
+        const offer = buildOffer()
+        const price = offer?.price
         progressTitle.textContent = 'Dein eigenes Casino'
-        progressText.textContent = 'Objekt 08 steht zum Verkauf. Deine Lizenz enthält einen Lucky-7-Automaten auf Platz 1.'
-        meterLabel.textContent = `${format(balance)} / ${playersChips(tycoon.COST)}`
-        meter.max = tycoon.COST
-        meter.value = Math.min(balance, tycoon.COST)
-        meterDetail.textContent = balance < tycoon.COST
-          ? `Noch ${playersChips(tycoon.COST - balance)} bis zur Lizenz.`
-          : 'Lizenz bezahlbar · Geh zum Clubgrundstück.'
+        progressText.textContent = 'Die feste Baufläche gegenüber von Lucky8 ist für dein erstes Casino vorgesehen.'
+        meter.hidden = price == null
+        meterLabel.textContent = price == null ? '' : `${format(balance)} / ${playersChips(price)}`
+        meter.max = price || 1
+        meter.value = Math.min(balance, price ?? 0)
+        meterDetail.textContent = offer?.enabled ? 'Bau möglich · Geh zu Grundstück 08.'
+          : BUILD_MESSAGES[offer?.reason] || 'Kein Bauangebot verfügbar.'
       } else {
+        meter.hidden = false
         const next = MILESTONES[rank.level + 1]
         progressTitle.textContent = `${rank.name} · ${number.format(state.guests)} Besuche`
         progressText.textContent = `${state.slots.filter(Boolean).length}/${rank.capacity} Automaten · Personal ${state.staff}/${tycoon.STAFF_LIMIT} · Tresor ${playersChips(state.vault)}`
@@ -1271,7 +1340,7 @@
       promptKey = undefined
       if (view) {
         try {
-          view.enter(position, snapshot.tycoon, rank)
+          view.enter(position, snapshot.tycoon, rank, ownsParcel())
           view.resize(position)
           view.frame(position, 0, performance.now() / 1000, false, !!motion?.matches)
           buildMarkers()
@@ -1288,8 +1357,9 @@
 
     function enter(area) {
       const lastArea = position.area
-      position = area === 'street' ? { area, x: lastArea === 'owner' ? 7 : 0, z: 1.65, facing: Math.PI }
-        : { area, x: 0, z: 8, facing: 0 }
+      if (area !== 'street') position = { area, x: 0, z: 8, facing: 0 }
+      else if (lastArea === 'owner') position = { ...PARCEL_RETURN }
+      else position = { area, x: 0, z: 1.65, facing: Math.PI }
       note()
       setArea(true)
     }
@@ -1303,27 +1373,24 @@
       feedback()
       const balanceLine = () => { money.textContent = `Deine Spielchips: ${format(snapshot.balance)}` }
 
-      if (current.type === 'license') {
-        panelKicker.textContent = 'OBJEKT 08 / LIZENZ'
-        panelHeading.textContent = 'Lizenz kaufen'
-        copy.textContent = 'Eröffne dein Privatcasino. Drei Stellplätze sind sofort verfügbar; auf Platz 1 steht bereits dein erster Lucky-7-Automat.'
-        const buy = actionButton('', () => {
-          if (snapshot.tycoon.owned) { dismissPanel(false); enter('owner'); return }
-          transact({ type: 'buy' }, () => {
-            dismissPanel(false)
-            enter('owner')
-            note('Willkommen im Club 08! Dein erster Lucky 7 läuft auf Stellplatz 1.', 'success')
-          })
-        })
+      if (current.type === 'parcel') {
+        panelKicker.textContent = 'GRUNDSTÜCK 08 / BAUEN'
+        panelHeading.textContent = 'Club 08 bauen'
+        copy.textContent = 'Errichte dein erstes Casino gegenüber von Lucky8. Zum Start steht ein Lucky-7-Automat bereit.'
+        const buy = actionButton('', buildCasino)
         const hint = element('p', 'world-panel-hint')
         buttonsRow.append(buy)
         panelContent.append(hint)
         updatePanel = () => {
           balanceLine()
-          buy.textContent = snapshot.tycoon.owned ? 'Privatcasino betreten' : `Lizenz kaufen · ${playersChips(tycoon.COST)}`
-          hint.textContent = snapshot.tycoon.owned ? 'Du besitzt Club 08 bereits.'
-            : snapshot.balance < tycoon.COST ? `Es fehlen ${playersChips(tycoon.COST - snapshot.balance)}. Du kannst mit Spielchips in der Lucky8-Halle spielen.`
-              : 'Einmalige Abbuchung vom Spielchip-Guthaben. Kein Echtgeld.'
+          const offer = buildOffer()
+          const owned = ownsParcel()
+          buy.disabled = !owned && !offer?.enabled
+          buy.textContent = owned ? 'Privatcasino betreten'
+            : offer?.price != null ? `Club 08 bauen · ${playersChips(offer.price)}` : 'Club 08 bauen'
+          hint.textContent = owned ? 'Du besitzt Club 08 bereits.'
+            : offer?.enabled ? 'Die Baukosten werden einmalig vom Spielchip-Guthaben abgezogen.'
+              : BUILD_MESSAGES[offer?.reason] || 'Kein Bauangebot verfügbar.'
         }
       } else if (current.type === 'office') {
         panelKicker.textContent = 'CLUB 08 / VERWALTUNG'
@@ -1462,6 +1529,33 @@
       success()
     }
 
+    function buildCasino() {
+      if (ownsParcel()) {
+        dismissPanel(false)
+        enter('owner')
+        return
+      }
+      if (!buildOffer()?.enabled) return
+      const built = () => {
+        dismissPanel()
+        note('Club 08 steht. Benutze den Eingang, um dein Casino zu betreten.', 'success')
+      }
+      if (!usesBuildContract) {
+        transact({ type: 'buy' }, built)
+        return
+      }
+
+      const result = options.dispatch({
+        commandId: Array.from(crypto.getRandomValues(new Uint32Array(4))).join('-'),
+        expectedRevision: construction.revision,
+        type: 'build',
+        payload: { plotId: PLOT_ID, kind: 'casino' },
+      })
+      refresh()
+      if (result.ok) built()
+      else feedback(BUILD_MESSAGES[result.error] || 'Der Bau konnte nicht abgeschlossen werden.', 'error')
+    }
+
     function activate(target, source) {
       if (!target || disposed || panelState) return
       const info = targetInfo(target)
@@ -1470,7 +1564,7 @@
       switch (target.kind) {
         case 'entrance': enter('casino'); break
         case 'exit': enter('street'); break
-        case 'parcel': snapshot.tycoon.owned ? enter('owner') : openPanel('license', source); break
+        case 'parcel': ownsParcel() ? enter('owner') : openPanel('parcel', source); break
         case 'office': openPanel('office', source); break
         case 'game': options.play(target.key); break
         case 'pad': {
@@ -1485,15 +1579,16 @@
     function refresh(round) {
       if (disposed) return
       snapshot = options.read()
+      if (usesBuildContract) construction = options.readWorld()
       rank = tycoon.tier(snapshot.tycoon)
       if (round && Array.isArray(round.served)) recentPads = round.served.map((index) => index + 1).join(', ')
-      if (position.area === 'owner' && !snapshot.tycoon.owned) {
+      if (position.area === 'owner' && !ownsParcel()) {
         dismissPanel(false)
         enter('street')
       }
       if (view) {
         try {
-          view.refresh(snapshot.tycoon, rank)
+          view.refresh(snapshot.tycoon, rank, ownsParcel())
           if (round && Array.isArray(round.served)) view.shift(round.served)
           setMarkerText()
           setPrompt()
