@@ -97,14 +97,20 @@ const readWorld = (page, save) => page.evaluate((state) => window.Lucky8Save.rea
 
 async function runCase(browser, { name, legacy, world }) {
   const context = await browser.newContext({ offline: true, viewport })
-  const remoteRequests = []
+  const remoteRequests = new Set()
   context.on('request', (request) => {
-    if (/^https?:|^wss?:/.test(request.url())) remoteRequests.push(request.url())
+    if (/^https?:/.test(request.url())) remoteRequests.add(request.url())
+  })
+  // Capture attempts even when the offline context cannot send a handshake.
+  await context.routeWebSocket(/^wss?:/, (socket) => {
+    remoteRequests.add(socket.url())
+    return socket.close()
   })
   const errors = []
   async function open(seed) {
     const page = await context.newPage()
     page.on('pageerror', (error) => errors.push(error.message))
+    page.on('websocket', (socket) => remoteRequests.add(socket.url()))
     if (seed) {
       await page.addInitScript((save) => {
         localStorage.setItem('lucky8.v1', JSON.stringify(save))
@@ -147,11 +153,12 @@ async function runCase(browser, { name, legacy, world }) {
         assert.equal(persisted.guestBalance, legacy.guestBalance)
         const restoredWorld = await readWorld(reopened, persisted)
         assert.deepEqual(restoredWorld.plots, world.plots)
-        assert.deepEqual(restoredWorld.venues.map(({ id }) => id), world.venues.map(({ id }) => id))
+        const venueDetails = ({ id, slots, staff }) => ({ id, slots, staff })
+        assert.deepEqual(restoredWorld.venues.map(venueDetails), world.venues.map(venueDetails))
       }
     }
     if (legacy?.tycoon.owned) await privateDoor(reopened)
-    assert.deepEqual(remoteRequests, [])
+    assert.deepEqual([...remoteRequests], [])
     assert.deepEqual(errors, [])
     console.log(`${name}: ${JSON.stringify(positions)}; restart on street; no remote requests`)
   } finally {

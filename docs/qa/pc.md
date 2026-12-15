@@ -10,8 +10,9 @@ Am 15. Dezember 2026 geprüft: Windows 11 Home (Build 26300), Chrome
 158.0.8127.108 im Headless-Modus mit WebGL, 1440 × 900 CSS-Pixel.
 Der Test öffnet `dist/Lucky8-3D.html` direkt per `file:` in einem neuen
 isolierten Chrome-Kontext pro Fall. Der Kontext emuliert Netztrennung;
-`navigator.onLine` ist `false`. Es wurde kein HTTP(S)- oder WebSocket-Request
-beobachtet und keine unbehandelte JavaScript-Ausnahme gemeldet.
+`navigator.onLine` ist `false`. Es wurden weder HTTP(S)-Requests noch
+WebSocket-Versuche oder unbehandelte JavaScript-Ausnahmen erfasst. Der
+Test fängt WebSocket-Versuche auch ohne erfolgreich gesendeten Handshake ab.
 
 | Ausgangslage | Daten vor dem Start | Beobachtung |
 | --- | --- | --- |
@@ -71,8 +72,9 @@ zweites Argument an `pc.cjs` übergeben. So bleibt der Referenz-Build unangetast
 
 Der Test vergleicht zusätzlich den unmittelbar migrierten Weltzustand mit
 `world` aus den Beispielen: Gast mit freiem `plot-08`, Besitzer mit
-`plot-08` → `club-08`. Beide IDs und die getrennten Guthaben bleiben beim
-Offline-Wiederöffnen erhalten; die ursprünglichen v1-Daten bleiben unverändert.
+`plot-08` → `club-08`. IDs, getrennte Guthaben, Automaten und Personal bleiben
+im aktiven v2-Stand beim Offline-Wiederöffnen erhalten; die ursprünglichen
+v1-Daten bleiben unverändert. Schichtabhängige Werte können sich ändern.
 Dieser Vergleich ersetzt nicht Devins Integrationsprüfung des finalen PR-Stands.
 
 ## Duelle und offene Prüfungen
