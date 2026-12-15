@@ -15,6 +15,12 @@
     dice: Object.freeze({ name: 'Dice', price: 330000, stake: 15000, winRate: 0.42, multiplier: 2, minLevel: 0 }),
     plinko: Object.freeze({ name: 'Plinko', price: 540000, stake: 25000, winRate: 0.25, multiplier: 3, minLevel: 1 }),
   })
+  const PLACEMENT_ERRORS = Object.freeze({
+    INVALID_PAD: 'Ung\u00fcltiger Stellplatz.',
+    MACHINE_UNAVAILABLE: 'Dieser Automat ist nicht verf\u00fcgbar.',
+    PAD_OCCUPIED: 'Der Stellplatz ist bereits belegt.',
+    INSUFFICIENT_FUNDS: 'Nicht genug Spielchips.',
+  })
 
   function isMachine(id) {
     return typeof id === 'string' && Object.hasOwn(MACHINES, id)
@@ -85,11 +91,12 @@
       case 'place': {
         const { capacity, level } = tier(state)
         const { index, machine } = action
-        if (!Object.hasOwn(action, 'index') || !Number.isInteger(index) || index < 0 || index >= capacity) return fail('Ung\u00fcltiger Stellplatz.')
-        if (!Object.hasOwn(action, 'machine') || !unlocked(machine, level)) return fail('Dieser Automat ist nicht verf\u00fcgbar.')
-        if (state.slots[index] !== null) return fail('Der Stellplatz ist bereits belegt.')
+        const reject = (code) => ({ ...fail(PLACEMENT_ERRORS[code]), code })
+        if (!Object.hasOwn(action, 'index') || !Number.isInteger(index) || index < 0 || index >= capacity) return reject('INVALID_PAD')
+        if (!Object.hasOwn(action, 'machine') || !unlocked(machine, level)) return reject('MACHINE_UNAVAILABLE')
+        if (state.slots[index] !== null) return reject('PAD_OCCUPIED')
         const { price } = MACHINES[machine]
-        if (balance < price) return fail('Nicht genug Spielchips.')
+        if (balance < price) return reject('INSUFFICIENT_FUNDS')
 
         const slots = state.slots.slice()
         slots[index] = machine
@@ -141,5 +148,5 @@
     return { state: next, served, net }
   }
 
-  window.Lucky8Tycoon = Object.freeze({ COST, SHIFT_MS, STAFF_LIMIT, MACHINES, normalize, tier, hireCost, transact, shift })
+  window.Lucky8Tycoon = Object.freeze({ COST, SHIFT_MS, STAFF_LIMIT, MACHINES, PLACEMENT_ERRORS, normalize, tier, hireCost, transact, shift })
 })()

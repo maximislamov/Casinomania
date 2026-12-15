@@ -455,8 +455,8 @@ function showGame(id) {
 }
 
 function dispatch(command) {
-  if (command?.type === 'collect') {
-    return operations.collect(worldSave, command, (next) =>
+  if (command?.type === 'collect' || command?.type === 'place') {
+    return operations[command.type](worldSave, command, (next) =>
       save({ ...state, balance: next.balance, tycoon: saveDomain.toRuntime(next).tycoon }, next))
   }
   return property.dispatch(worldSave, command, (updates, buildReceipt) =>
@@ -501,6 +501,21 @@ function showWorld() {
         if (result.error === 'INVALID_VENUE') return 'Kaufe zuerst das Casino.'
         if (result.error === 'BALANCE_LIMIT') return 'Der Kontostand w\u00e4re zu hoch.'
         return 'Die Aktion wurde nicht gespeichert.'
+      }
+      if (action?.type === 'place') {
+        const result = dispatch({
+          commandId: `legacy-place-${worldSave.revision}`,
+          expectedRevision: worldSave.revision,
+          type: 'place',
+          payload: { venueId: saveDomain.LEGACY_VENUE, index: action.index, machine: action.machine },
+        })
+        if (result.ok) {
+          sound('pop')
+          return null
+        }
+        if (result.error === 'INVALID_VENUE') return 'Kaufe zuerst das Casino.'
+        if (result.error === 'INVALID_COMMAND') return tycoon.PLACEMENT_ERRORS.INVALID_PAD
+        return tycoon.PLACEMENT_ERRORS[result.error] ?? 'Die Aktion wurde nicht gespeichert.'
       }
       const result = tycoon.transact(state.tycoon, state.balance, action)
       if (result.error) return result.error

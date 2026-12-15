@@ -101,7 +101,7 @@
   }
 
   function toRuntime(save) {
-    const { schemaVersion, revision, plots, venues, clock, raid, goals, buildReceipt, collectReceipts, ...player } = copy(save)
+    const { schemaVersion, revision, plots, venues, clock, raid, goals, buildReceipt, collectReceipts, placeReceipts, ...player } = copy(save)
     const venue = venues.find((item) => item?.id === LEGACY_VENUE)
     const staff = venue?.staff?.find((item) => item?.role === 'legacy')?.count
     return {
@@ -141,6 +141,7 @@
         goals: previous.goals,
         ...(previous.buildReceipt ? { buildReceipt: previous.buildReceipt } : {}),
         ...(Array.isArray(previous.collectReceipts) ? { collectReceipts: previous.collectReceipts } : {}),
+        ...(Array.isArray(previous.placeReceipts) ? { placeReceipts: previous.placeReceipts } : {}),
       }
       if (venue) {
         const index = next.venues.findIndex((item) => item.id === LEGACY_VENUE)
