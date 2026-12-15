@@ -297,12 +297,14 @@ function showGame(id) {
         </div>
         <div class="quick">${[10, 50, 100, 500].map((value) => `<button data-value="${value}">${value}</button>`).join('')}</div>
         <div class="result" role="status">Bereit zum Spielen</div>
+        <div id="retry-settlement" hidden><button type="button" class="secondary">Abrechnung erneut speichern</button></div>
       </aside>
       <section id="board" aria-label="${catalog[id].name}"></section>
     </div>`
   const input = $('#bet')
   const stake = $('.stake')
   const result = $('.result')
+  const retry = $('#retry-settlement')
   const session = { id, wager: 0, multiplayer: catalog[id].type === 'Multiplayer' }
   activeGame = session
   const walletKey = session.multiplayer ? 'duelBalance' : 'balance'
@@ -316,7 +318,7 @@ function showGame(id) {
     save()
   }
   function lock(playing) {
-    stake.querySelectorAll('button,input').forEach((el) => (el.disabled = playing || !!session.fixedBet))
+    stake.querySelectorAll('[data-value],[data-factor],input').forEach((el) => (el.disabled = playing || !!session.fixedBet))
     stake.classList.toggle('playing', playing)
     if (playing) window.addEventListener('beforeunload', confirmLeave)
     else window.removeEventListener('beforeunload', confirmLeave)
@@ -325,6 +327,45 @@ function showGame(id) {
     event.preventDefault()
     event.returnValue = true
   }
+
+  function settle() {
+    if (session !== activeGame || !session.settlement) return
+    const { payout, message, history } = session.settlement
+    const wager = session.wager
+    const next = { ...state, [walletKey]: state[walletKey] + payout }
+    if (session.localDuel) next.guestBalance += 2 * wager * 100 - payout
+    if (history) {
+      next.count++
+      if (history.net > 0) next.wins++
+      next.best = Math.max(state.best, history.net)
+      next.history = [history, ...state.history].slice(0, 50)
+    }
+    if (!save(next)) {
+      result.className = 'result'
+      result.removeAttribute('title')
+      result.textContent = 'Abrechnung nicht gespeichert. Bitte erneut versuchen.'
+      retry.hidden = false
+      return
+    }
+
+    session.settlement = null
+    session.wager = 0
+    retry.hidden = true
+    lock(false)
+    if (!history) {
+      result.textContent = message
+      return
+    }
+    const tone = history.net > 0 ? 'won' : history.net < 0 ? 'lost' : ''
+    const amount = `${history.net > 0 ? '+' : ''}${fmt(history.net / 100)} Chips`
+    result.className = 'result ' + tone
+    result.textContent = `${message} · ${amount}`
+    result.title = result.textContent
+    sound(history.net > 0 ? 'win' : history.net < 0 ? 'lost' : 'pop')
+    toast(amount, tone)
+  }
+
+  retry.querySelector('button').onclick = settle
   setBet(state.bet)
   input.onfocus = () => input.select()
   input.onchange = () => setBet(input.value)
@@ -332,7 +373,7 @@ function showGame(id) {
     if (e.key === 'Enter') input.blur()
   }
   stake.onclick = (e) => {
-    const b = e.target.closest('button')
+    const b = e.target.closest('button[data-value],button[data-factor]')
     if (b) setBet(b.dataset.value || state.bet * Number(b.dataset.factor))
   }
   $('#rules').onclick = () => {
@@ -394,37 +435,17 @@ function showGame(id) {
       return session.wager
     },
     refund() {
-      if (session !== activeGame || !session.wager) return
-      state[walletKey] += session.wager * 100
-      if (session.localDuel) state.guestBalance += session.wager * 100
-      session.wager = 0
-      lock(false)
-      save()
-      result.textContent = 'Einsatz zurück'
+      if (session !== activeGame || !session.wager || session.settlement) return
+      session.settlement = { payout: session.wager * 100, message: 'Einsatz zurück' }
+      settle()
     },
     finish(multiplier, message) {
-      if (session !== activeGame || !session.wager) return
+      if (session !== activeGame || !session.wager || session.settlement) return
       const wager = session.wager
       const payout = Math.round(multiplier * wager * 100)
       if (!Number.isSafeInteger(payout) || payout < 0) throw new Error('Ungültige Auszahlung')
-      session.wager = 0
-      const net = payout - wager * 100
-      state[walletKey] += payout
-      if (session.localDuel) state.guestBalance += 2 * wager * 100 - payout
-      state.count++
-      if (net > 0) state.wins++
-      state.best = Math.max(state.best, net)
-      state.history.unshift({ id, time: Date.now(), stake: wager, net })
-      state.history.length = Math.min(50, state.history.length)
-      save()
-      lock(false)
-      const tone = net > 0 ? 'won' : net < 0 ? 'lost' : ''
-      const amount = `${net > 0 ? '+' : ''}${fmt(net / 100)} Chips`
-      result.className = 'result ' + tone
-      result.textContent = `${message} · ${amount}`
-      result.title = result.textContent
-      sound(net > 0 ? 'win' : net < 0 ? 'lost' : 'pop')
-      toast(amount, tone)
+      session.settlement = { payout, message, history: { id, time: Date.now(), stake: wager, net: payout - wager * 100 } }
+      settle()
     },
   }
   session.abandon = session.multiplayer ? api.refund : () => api.finish(0, 'Abgebrochen')
@@ -474,6 +495,10 @@ function openPage(next) {
 }
 
 function navigate(next) {
+  if (activeGame?.settlement) {
+    $('#retry-settlement button').focus()
+    return
+  }
   if (activeGame?.wager) {
     dialog(
       'Runde verlassen?',
@@ -483,7 +508,7 @@ function navigate(next) {
       <button class="secondary" id="confirm">Verlassen</button>`,
       () => {
         activeGame.abandon()
-        openPage(next)
+        if (!activeGame.wager) openPage(next)
       },
     )
     $('#stay').onclick = () => modal.close()
