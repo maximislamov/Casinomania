@@ -17,3 +17,20 @@ It keeps the old world view and its rules, but writes only v2. `loadOrMigrate()`
 reports `v2`, `migrated`, `empty`, `blocked`, `unavailable`, or `write-failed`.
 On a failed migration write, `state` is a fallback projection, not a committed
 v2 save. Browser and offline-file saves are still separate storage areas.
+
+## v2 view examples
+
+`m0-v2-world.json` supplies four synthetic `readWorld()` cases to complement
+the guest and owner imports: two businesses with an empty plot, the morning
+after a quiet night, a saved raid scene, and Lucky8 owned with a plot still free.
+Each `world` is both the input's world fields and the expected response; a read
+does not change the state or revision. The tests add separate player data and
+verify that saving a player preference does not drop another venue, replay a
+night, apply a planned vault delta, or change the takeover goals.
+
+Views resolve venues by ID, not by position in either list. The raid beats
+retain their given order. Values and `example-*` IDs in these scenarios are
+illustrative only: they set no timing, eligibility, prices, attack rules,
+protection effects, or camera vocabulary. They are not executable examples of
+`dispatch`, `sleep`, `finishNight`, or `acquire`; those transitions belong to
+the corresponding milestones.

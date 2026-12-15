@@ -6,6 +6,7 @@ const { join } = require('node:path')
 const { test } = require('node:test')
 const vm = require('node:vm')
 const fixtures = require('./contracts/m0-v1.json')
+const worldFixtures = require('./contracts/m0-v2-world.json')
 
 const sandbox = vm.createContext({ window: {} })
 for (const path of ['tycoon.js', 'domain/save.js']) {
@@ -122,3 +123,26 @@ test('saving with a stale revision or a failed write leaves the last v2 intact',
   assert.equal(disk.getItem(v2Key), backup)
   assert.equal(loadOrMigrate(disk, isGame).state.balance, 15000)
 })
+
+for (const { name, world } of worldFixtures.cases) {
+  test(`v2 ${name}: loads without reimport and preserves the world on a player-only save`, () => {
+    const legacy = fixtures[0].legacy
+    const { tycoon, ...playerData } = legacy
+    const initial = { ...playerData, ...world, schemaVersion: worldFixtures.schemaVersion }
+    const disk = storage(legacy, JSON.stringify(initial))
+    const loaded = loadOrMigrate(disk, isGame)
+    assert.equal(loaded.status, 'v2')
+    assert.deepEqual(disk.writes, [])
+    assert.deepEqual(json(readWorld(loaded.state)), world)
+
+    const player = toRuntime(loaded.state)
+    const changed = saveRuntime(disk, loaded.state, world.revision, { ...player, sound: !player.sound }, isGame)
+    assert.ok(changed)
+    const reloaded = loadOrMigrate(disk, isGame).state
+    assert.equal(reloaded.sound, !player.sound)
+    assert.equal(reloaded.duelBalance, legacy.duelBalance)
+    assert.deepEqual(json(readWorld(reloaded)), { ...world, revision: world.revision + 1 })
+    assert.equal(disk.getItem(v1Key), JSON.stringify(legacy))
+    assert.deepEqual(disk.writes, [v2Key])
+  })
+}

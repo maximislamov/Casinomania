@@ -1,0 +1,128 @@
+{
+  "schemaVersion": 2,
+  "request": "readWorld",
+  "cases": [
+    {
+      "name": "two-venues",
+      "world": {
+        "revision": 8,
+        "balance": 425000,
+        "plots": [
+          {"id": "plot-08", "venueId": "club-08"},
+          {"id": "plot-example-2", "venueId": "venue-example-2"},
+          {"id": "plot-example-3", "venueId": null}
+        ],
+        "venues": [
+          {
+            "id": "venue-example-2",
+            "plotId": "plot-example-2",
+            "kind": "casino",
+            "staff": [],
+            "vault": 19000,
+            "slots": ["dice", null, null],
+            "protection": []
+          },
+          {
+            "id": "club-08",
+            "plotId": "plot-08",
+            "kind": "casino",
+            "staff": [{"role": "legacy", "count": 2}],
+            "vault": -12000,
+            "slots": ["slots", null, null, null, null, null, null, null],
+            "guests": 3,
+            "lastNet": -15000,
+            "protection": []
+          }
+        ],
+        "clock": {"day": 1, "phase": "day", "elapsedMs": 0, "canSleep": false},
+        "raid": null,
+        "goals": {"ownsLucky8": false, "allPlotsBuilt": false}
+      }
+    },
+    {
+      "name": "quiet-morning",
+      "world": {
+        "revision": 9,
+        "balance": 425000,
+        "plots": [{"id": "plot-08", "venueId": null}],
+        "venues": [],
+        "clock": {"day": 2, "phase": "day", "elapsedMs": 0, "canSleep": false},
+        "raid": null,
+        "goals": {"ownsLucky8": false, "allPlotsBuilt": false}
+      }
+    },
+    {
+      "name": "raid-in-progress",
+      "world": {
+        "revision": 17,
+        "balance": 425000,
+        "plots": [
+          {"id": "plot-08", "venueId": "club-08"},
+          {"id": "plot-example-2", "venueId": "venue-example-2"}
+        ],
+        "venues": [
+          {
+            "id": "club-08",
+            "plotId": "plot-08",
+            "kind": "casino",
+            "staff": [],
+            "vault": 30000,
+            "slots": ["slots", null, null, null, null, null, null, null],
+            "guests": 3,
+            "lastNet": 5000,
+            "protection": ["example-option"]
+          },
+          {
+            "id": "venue-example-2",
+            "plotId": "plot-example-2",
+            "kind": "casino",
+            "staff": [],
+            "vault": 19000,
+            "slots": ["dice"],
+            "protection": []
+          }
+        ],
+        "clock": {"day": 7, "phase": "raid", "elapsedMs": 1200000, "canSleep": false},
+        "raid": {
+          "nightId": "example-night-7",
+          "targetIds": ["venue-example-2", "club-08"],
+          "beats": [
+            {"kind": "example-arrival", "venueId": "venue-example-2"},
+            {"kind": "example-arrival", "venueId": "club-08"}
+          ],
+          "deltas": [
+            {"venueId": "venue-example-2", "vaultDelta": -5000},
+            {"venueId": "club-08", "vaultDelta": 0}
+          ],
+          "status": "example-playing"
+        },
+        "goals": {"ownsLucky8": false, "allPlotsBuilt": false}
+      }
+    },
+    {
+      "name": "lucky8-takeover",
+      "world": {
+        "revision": 30,
+        "balance": 425000,
+        "plots": [
+          {"id": "plot-08", "venueId": null},
+          {"id": "plot-example-lucky8", "venueId": "lucky8"}
+        ],
+        "venues": [
+          {
+            "id": "lucky8",
+            "plotId": "plot-example-lucky8",
+            "kind": "casino",
+            "staff": [],
+            "vault": 0,
+            "slots": ["slots", "dice"],
+            "protection": []
+          }
+        ],
+        "clock": {"day": 9, "phase": "day", "elapsedMs": 54000, "canSleep": false},
+        "raid": null,
+        "goals": {"ownsLucky8": true, "allPlotsBuilt": false}
+      }
+    }
+  ]
+}
