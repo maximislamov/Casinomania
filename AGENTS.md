@@ -17,6 +17,10 @@
   node --test prototypes/lucky8-web/tests/tycoon.test.cjs
   ```
 
-- If Devin and OpenCode are active at the same time, use separate branches for
-  unrelated changes and avoid editing the same files concurrently. Share work
-  via GitHub commits and pull requests; record which checks ran and what remains.
+- GitHub `origin/main` is the shared accepted baseline. Before starting a new
+  task, run `git fetch origin` and branch from `origin/main`, not from an old task
+  branch. Use separate checkouts or worktrees if both agents work locally.
+- The user assigns tasks. Push each task on its own branch and open a pull
+  request against `main`. Record which checks ran and what remains. Do not merge
+  or push directly to `main` unless the user asks. Once a change is merged, fetch
+  again before starting the next task. Uncommitted work is not shared.
