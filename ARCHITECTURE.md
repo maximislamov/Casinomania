@@ -19,6 +19,21 @@ Die nachfolgenden Namen sind Entwürfe. M0 liefert gemeinsam nutzbare Beispiele.
 
 **Beispiel Bau.** Bei freiem p1 sendet die Ansicht {commandId:'c1', expectedRevision:7, type:'build', payload:{plotId:'p1',kind:'casino'}}. Erfolg liefert {ok:true,revision:8,events:[{kind:'built',venueId:'v1'}],error:null}. Ein neuer Bau auf dem belegten Platz liefert {ok:false,revision:8,events:[],error:'PLOT_OCCUPIED'}. Weitere Fehlerbeispiele sind STALE_REVISION und INSUFFICIENT_FUNDS. Beträge sind ganzzahlige Hundertstel, Zeiten Millisekunden. Beim Wechsel ins Minispiel bleibt die Herkunft aus Ort, Betriebs-ID und Position erhalten.
 
+## Übergabe zwischen den beiden Agenten
+
+**M0D liefert die Referenzdaten.** Unter tests/contracts/ stehen versionierte Beispielsnapshots mit schemaVersion 2 für Gast, Altbesitzer, zwei Betriebe, ruhige Nacht, Überfall und Übernahme. Jedes Beispiel enthält Ausgangszustand, Befehl, erwartete Antwort und Folgezustand. OpenCode liest dieselben Beispiele. Bis zur Bereitstellung dienen die folgenden Formen als lokale Testdaten. Testdaten bleiben außerhalb des ausgelieferten Builds.
+
+| Bereich | Genaue Daten für die Ansicht |
+| --- | --- |
+| M1 | plots und venues sind Listen. IDs sind Strings. Die ID des gewählten Grundstücks bleibt beim Kauf erhalten. built liefert die neue Betriebs-ID. |
+| M2 | staff ist eine Liste aus {role, count}. slots enthält Maschinen-IDs oder null. lastShift enthält je Betrieb {venueId, served, net}, mit Stellplatzindizes in served. |
+| M3 | clock = {day, phase, elapsedMs, canSleep}. phase ist day, bedtime oder raid. Die Ansicht sendet sleep mit leerem payload. Bei ruhiger Nacht folgt direkt day, sonst raid. |
+| M4 | protection enthält die ausgewählten optionIds. raid.beats ist die Abspielreihenfolge. finishNight verwendet {nightId}. Ist der Ablauf bereits verbucht, bleibt der Zustand unverändert. |
+| M5 | offers enthält {type, targetId, price, enabled, reason} für Bau und Übernahme. Preise und Sperrgründe stammen aus dem Host. Ziele leiten sich aus dem gespeicherten Besitz ab. |
+| M6 | Prüfprotokolle nennen Commit, SHA-256 des Builds, Testfall, Ausgangsstand, Eingaben, Soll, Ist und offene Fehler. |
+
+Die Ansicht erhält readWorld und dispatch als Optionen beim Mounten. M3O und M5O stellen jeweils window.Lucky8Views.sleep bzw. window.Lucky8Views.flagship mit mount(root, options) bereit. Rückgabe ist {refresh, dispose}. Devin verdrahtet diese nur bei vorhandener Registrierung. OpenCode übergibt den relativen Skript- und CSS-Pfad im Issue. Ein einzeln integrierter Anbieter muss den bisherigen Spielweg weiterhin unterstützen.
+
 ## Daten und Integration
 
 - Devin verantwortet den Host und domain/. Ein Befehl erzeugt einen neuen Zustand. Erst nach erfolgreicher Speicherung wird der Zustand veröffentlicht. Bei Schreibfehler bleibt der alte Stand nutzbar. Eingespeiste Uhr und Zufallsquelle erlauben reproduzierbare Tests.
