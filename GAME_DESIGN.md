@@ -1,3 +1,35 @@
+# Casinomania • Spielidee des Game Directors
+
+**Entwurf zur Freigabe.** Wir erweitern die vorhandene Lucky8-Welt als offenes Third-Person-Aufbauspiel für PC und Einzelspieler. Figur, Kameragefühl, grafischer Stil, Mitternachtsmeile und die spielbaren Tische bleiben die gestalterische Grundlage. Alle Beträge sind Spielchips.
+
+## Vom Gast zum Eigentümer der Stadt
+
+- Das bestehende Lucky8 ist das größte Casino der Welt und der erste Spielort. Gegenüber liegt zuerst eine freie Fläche. Heute steht das Kaufziel Objekt 08 noch rechts neben Lucky8. Der Umbau muss deshalb auch Wegweiser, Kollisionen, Eingänge und Rückkehrpunkte berücksichtigen.
+- Der Spieler verdient Chips und errichtet gegenüber sein erstes Casino. Im eigenen Betrieb stellt er Personal ein und lässt unter anderem Getränke verkaufen. Einnahmen finanzieren weitere Gebäude, eigene Casinos und Geschäfte.
+- Das langfristige Ziel ist, das große Startcasino zu kaufen und die bebaubare Welt mit eigenen Betrieben zu füllen. Die Reihenfolge der Ziele ist offen. Die Welt läuft danach weiter.
+- Der erste spielbare Zwischenstand endet für die Abnahme beim ersten eigenen Casino mit funktionierendem Betrieb und gespeichertem Fortschritt. Weitere Gebäude, Nacht und Übernahme folgen in separaten Schritten.
+
+## Ein Tag und eine Nacht
+
+Ein Spieltag dauert ungefähr 20 Minuten. Vor dem Schlafen bereitet der Spieler seine Gebäude vor. Er kann Security einstellen, Wertsachen verbergen und Fallen als abstrakte Spielwerte zuweisen. Im Überfall greift der Spieler nicht selbst ein.
+
+Beim Schlafengehen entfällt eine ruhige Nacht vollständig. Etwa alle fünf bis sieben Nächte folgt stattdessen eine beobachtbare Szene. Die Kamera fährt vom Bett zur angreifenden Gang und zeigt den Verlauf an den betroffenen Gebäuden. Am Morgen stimmen sichtbare Folgen und gespeicherte Bilanz überein. Die präzisere Angabe von fünf bis sieben Nächten ist die Planungsgrundlage.
+
+## Entscheidungen des Game Directors
+
+| Vor Abschnitt | Offene Entscheidung und Vorschlag |
+| --- | --- |
+| M0 | PC zunächst als Offline-Browserspiel oder direkt als installierbares Programm? Vorschlag: Browser zuerst. Bestehende Duelle im Einzelspieler ausblenden und die alten Daten erhalten? |
+| M1 | Feste Bauplätze oder freie Platzierung? Vorschlag: erst feste Flächen. Soll die bisherige Lizenz für 15.000 Chips samt erstem Automaten den ersten Bau darstellen? |
+| M2 | Welche weiteren Ladentypen gibt es? Wie rechnen wir Getränke, Löhne und Einnahmen ab? Sind die erwähnten Schlüssel ein eigener Gegenstand oder Freischaltungen? |
+| M3 | Was passiert nach 20 Minuten und während eines Minispiels? Vorschlag: aktive Zeit, Pause bei inaktivem Fenster, Schlaf am Bett nach Tagesende. Ort des Bettes festlegen. |
+| M4 | Welche Vorbereitungen sind außer Security, Verbergen und Fallen gemeint? Welche Werte können verloren gehen, welche Grenzen und Kosten gelten? |
+| M5 | Was kostet Lucky8, welche Voraussetzungen gelten und wie viele Flächen gehören zur fertigen Welt? |
+
+Zahlen aus dem folgenden Bestand beschreiben den Prototyp. Der Director entscheidet über Änderungen.
+
+---
+
 # Casinomania | Lucky8 3D
 
 This document describes the playable [browser prototype](prototypes/lucky8-web/). The [handoff](docs/game-handoff.md) records the verification history. Future design decisions belong in the [development plan](TASKS.md) until the user approves them.

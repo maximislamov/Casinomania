@@ -1,3 +1,12 @@
+# Zusammenarbeit für die Ausbauplanung
+
+Der Nutzer ist Game Director und entscheidet über Spielregeln, Gestaltung und Freigabe. Der [Plan](TASKS.md) ist bis zu seiner Zustimmung gesperrt. Vor jedem größeren Feature den konkreten Abschnitt besprechen und offene Entscheidungen klären. Kein Agent interpretiert ein offenes Issue als Auftrag zur Umsetzung.
+
+- GitHub Issues sind die Statusquelle. Jedes Paket trägt genau einen Agentennamen im Titel und im Text. Der jeweilige Agent dokumentiert Statuswechsel im Issue mit Branch, Blocker, PR und Prüfergebnis. Reihenfolge: Geplant → Bereit → In Arbeit → Review → Integration → Geschlossen. Bei Blockade Grund und Freigabebedingung nennen. Erst nach Merge schließen.
+- Vor Beginn GitHub abgleichen und den Schreibbereich im Issue reservieren. Nur die dort genannten Dateien ändern. Jeder Agent nutzt seinen eigenen Worktree und frischen Branch von origin/main. Für gemeinsam benötigte Dateien einen Änderungswunsch an den Eigentümer im Issue dokumentieren.
+- Devin prüft OpenCode-PRs. OpenCode prüft Devin-PRs. Devin verantwortet den gemeinsamen Integrationstest. Nur nach erfolgreicher Prüfung, erfüllten Kriterien und grünen Tests per PR zusammenführen. Änderungen am geprüften Stand erfordern erneute Prüfung der betroffenen Pfade. Keine direkte Änderung an main.
+- Die bisherigen Multiplayer- und Touchfunktionen sind Bestand. Die neue Zielversion ist PC-Einzelspieler. Über Sichtbarkeit und Auslieferung entscheidet der Director vor M0.
+
 # Casinomania project instructions
 
 ## Assignment and decision rights

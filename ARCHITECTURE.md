@@ -1,3 +1,34 @@
+# Technischer Vorschlag zur Freigabe
+
+## Engine und PC-Ziel
+
+Three.js als vorhandene 3D-Laufzeit mit JavaScript, HTML und CSS weiterverwenden. Der vorhandene Browser-Host verbindet Figur, Kamera, Eingaben, Minispiele, Speicherung und Offline-Build bereits. Ein Port nach Godot oder Unity würde insbesondere die DOM-Minispiele, Eingabe und Speicherung neu benötigen. Für die kleine Welt reicht zunächst eine zusammenhängende Straße mit separat geladenen Innenräumen. Bei wachsender Bebauung messen wir Bildzeiten und Ressourcen beim Raumwechsel. Eine Desktop-Hülle wie Electron ist eine Option nach Klärung der Auslieferung. Für eine installierte Version müssen Speicherort, Übernahme der Browserdaten und Offline-Start separat geprüft werden.
+
+## Geplante Verträge v2
+
+Die nachfolgenden Namen sind Entwürfe. M0 liefert gemeinsam nutzbare Beispiele. Alle neuen Module liegen unter prototypes/lucky8-web/. Devin bindet sie über lokale Skripte in index.html ein, damit build.py sie auch offline einbettet. Bestehende Minispiele verwenden weiterhin die unten beschriebene API.
+
+| Grenze | Eingabe und Ausgabe | Verbindliches Verhalten nach Freigabe |
+| --- | --- | --- |
+| Host → Ansicht | readWorld() → {revision, balance, plots, venues, clock, raid, goals} | Nur lesen. Plot {id, venueId}, Venue {id, plotId, kind, staff, vault, slots, protection}. Stabile IDs statt Arraypositionen. Freies Grundstück hat venueId null. |
+| Ansicht → Host | dispatch({commandId, expectedRevision, type, payload}) → {ok, revision, events, error} | Host prüft Besitz, Phase, Geld und Revision. Bei Fehler bleiben Revision und Geld gleich. Wiederholung desselben Befehls darf keine zweite Buchung erzeugen. Nach Erfolg oder veralteter Revision neu lesen. |
+| Bau und Personal | build(plotId, kind), hire(venueId, role), place(venueId, index, machine), collect(venueId) | Klammern benennen die Felder in payload. Preise kommen aus dem Modell. Bestehendes act(action) bleibt für alte Aufrufer über einen Adapter verfügbar. |
+| Uhr und Schutz | advance(elapsedMs), sleep(), prepare(venueId, optionId), finishNight(nightId) | advance ist hostintern. Ein Zeitgeber für alle Betriebe. Tageszustand, Nachtindex und nächster Überfall sind gespeichert. UI-Timer buchen kein Geld. |
+| Nacht → Kamera | raid = null oder {nightId, targetIds, beats, deltas, status} | beats enthält geordnete {kind, venueId} für die Szene. deltas enthält {venueId, vaultDelta} für die Bilanz. Modell erzeugt einmalig den Verlauf. Die Kamera liest ihn und meldet das Ende. |
+| Übernahme | acquire(venueId), goals = {ownsLucky8, allPlotsBuilt} | Eigentumswechsel erhält die ID des Startcasinos und den Zugang zu seinen Spielen. Die Zielanzeige liest beide Werte unabhängig. |
+
+**Beispiel Bau.** Bei freiem p1 sendet die Ansicht {commandId:'c1', expectedRevision:7, type:'build', payload:{plotId:'p1',kind:'casino'}}. Erfolg liefert {ok:true,revision:8,events:[{kind:'built',venueId:'v1'}],error:null}. Ein neuer Bau auf dem belegten Platz liefert {ok:false,revision:8,events:[],error:'PLOT_OCCUPIED'}. Weitere Fehlerbeispiele sind STALE_REVISION und INSUFFICIENT_FUNDS. Beträge sind ganzzahlige Hundertstel, Zeiten Millisekunden. Beim Wechsel ins Minispiel bleibt die Herkunft aus Ort, Betriebs-ID und Position erhalten.
+
+## Daten und Integration
+
+- Devin verantwortet den Host und domain/. Ein Befehl erzeugt einen neuen Zustand. Erst nach erfolgreicher Speicherung wird der Zustand veröffentlicht. Bei Schreibfehler bleibt der alte Stand nutzbar. Eingespeiste Uhr und Zufallsquelle erlauben reproduzierbare Tests.
+- Migration als eigener Schritt. lucky8.v1 lesen, Eigentum von Objekt 08 genau einer Fläche zuordnen, Guthaben, Duellkonten, Automaten, Personal, Tresor, Besuche und Verlauf erhalten. Validierten Stand unter lucky8.v2 speichern und v1 als Rückfall erhalten. Ein vorhandener gültiger v2-Stand hat Vorrang. Beschädigte Daten und doppelte Imports testen.
+- Die bestehende Schicht alle 3,5 Sekunden und die Tagesuhr brauchen eine gemeinsame Zeitbasis. Nacht und Tag dürfen keine überlappenden Buchungen auslösen. Für ruhige Nächte direkt zum Morgen wechseln. Überfälle und Ergebnis vor Wiedergabe speichern. Bei Laden denselben Ablauf fortsetzen. finishNight verbucht die Folgen zusammen mit der abgeschlossenen Nacht-ID genau einmal.
+- OpenCode verantwortet Darstellung und Eingabe. world.js bleibt Einstiegspunkt. Getrennte Ansichten unter views/ nutzen die Beispieldaten aus tests/contracts/ und später denselben Host. Darstellung kennt weder Preise noch Wahrscheinlichkeiten. Der Host kennt keine Three.js-Objekte.
+- Bei inkompatiblen Änderungen liefert Devin zunächst einen kompatiblen Adapter mit Beispielen. Nach Verbrauchertest und Migration wird die alte Signatur separat entfernt. Offene Parameter aus dem [Spielentwurf](GAME_DESIGN.md) bleiben ungesetzt.
+
+---
+
 # Lucky8 browser architecture
 
 All paths below are relative to [the web prototype](prototypes/lucky8-web/). The [game design](GAME_DESIGN.md) describes player-facing behavior. [Agent responsibilities](AGENTS.md) define who changes each boundary.
