@@ -1,1 +1,29 @@
 # Casinomania
+
+Ziel: ein begehbares 3D-Casino mit Spielgeld, in dem man vom Gast zum Betreiber
+und CEO des eigenen Casinos aufsteigt. Lucky8 3D ist der aktuell spielbare
+Browser-Prototyp und die Referenz fuer die weitere Entwicklung.
+
+## Spielen und testen
+
+Die folgenden Befehle laufen aus dem Repository-Ordner. Unter Windows kann der
+Python-Befehl je nach Installation `python` statt `python3` heissen.
+
+```sh
+python3 prototypes/lucky8-web/build.py
+node --test prototypes/lucky8-web/tests/tycoon.test.cjs
+```
+
+`prototypes/lucky8-web/dist/Lucky8-3D.html` laesst sich danach direkt im Browser
+und fuer Einzelspiele offline oeffnen. Die erzeugte Datei wird nicht eingecheckt.
+Laufe mit WASD oder den Pfeiltasten, interagiere mit E. Auf Touch gibt es
+Richtungstasten und eine Aktionsschaltflaeche. Alles funktioniert mit fiktiven
+Spielchips, ohne Echtgeld.
+
+## Zusammenarbeit
+
+[Spielstand und Uebergabe](docs/game-handoff.md) beschreibt die vorhandene
+Spielschleife, den technischen Aufbau und offene Pruefpunkte. `AGENTS.md`
+enthaelt gemeinsame Hinweise fuer Devin und OpenCode. Fuer getrennte Aufgaben
+koennen beide auf eigenen Branches arbeiten und Aenderungen in Pull Requests
+pruefen. OpenCode kann aus dem Repository-Ordner mit `opencode` gestartet werden.

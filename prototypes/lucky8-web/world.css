@@ -1,0 +1,792 @@
+#lucky-world {
+  --world-gold: #f5cc8c;
+  --world-teal: #9ae6cd;
+  --world-rose: #ffb4a4;
+  --world-line: #90775466;
+  --world-text: #f8ead2;
+  --world-muted: #c3b9aa;
+  min-width: 0;
+  color: var(--world-text);
+  font-family: Barlow, system-ui, sans-serif;
+  overflow-wrap: anywhere;
+}
+
+#lucky-world [hidden] {
+  display: none !important;
+}
+
+#lucky-world button:focus-visible,
+#lucky-world [tabindex]:focus-visible {
+  outline: 2px solid var(--world-teal);
+  outline-offset: 3px;
+}
+
+#lucky-world .world-heading {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 20px;
+  margin-bottom: 15px;
+}
+
+#lucky-world .world-kicker,
+#lucky-world .world-small {
+  display: block;
+  color: var(--world-gold);
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.16em;
+  line-height: 1.15;
+  text-transform: uppercase;
+}
+
+#lucky-world h1 {
+  margin: 5px 0 3px;
+  font: 900 clamp(1.6rem, 3.5vw, 3.12rem) / 1.08 Archivo, system-ui, sans-serif;
+  letter-spacing: -0.055em;
+}
+
+#lucky-world .world-guide {
+  color: var(--world-muted);
+  font-size: 0.91rem;
+}
+
+#lucky-world .world-wallet {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 122px;
+  max-width: 32vw;
+  padding: 9px 13px;
+  border: 1px solid var(--world-line);
+  border-radius: 10px;
+  background: linear-gradient(140deg, #332a23, #251c20);
+}
+
+#lucky-world .world-wallet strong {
+  display: block;
+  font-size: 1.28rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.05;
+}
+
+#lucky-world .world-chip {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 29px;
+  height: 29px;
+  padding-bottom: 1px;
+  color: #463024;
+  border: 3px double #fff0af;
+  border-radius: 50%;
+  background: #edb972;
+  box-shadow: 0 2px 0 #7e542f;
+  font: 900 0.8rem / 1 Archivo, system-ui, sans-serif;
+}
+
+#lucky-world .world-stage {
+  position: relative;
+  isolation: isolate;
+  height: clamp(280px, min(47vw, 53vh), 535px);
+  height: clamp(280px, min(47vw, 53svh), 535px);
+  overflow: hidden;
+  border: 1px solid #a38355a3;
+  border-radius: 15px 15px 0 0;
+  background: #172a39;
+  box-shadow: 0 14px 45px #04070966;
+}
+
+#lucky-world .world-stage::after {
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  padding: 1px;
+  content: '';
+  pointer-events: none;
+  background:
+    /* Fine etched corner lines and a light vignette emphasize the frame. */
+    linear-gradient(var(--world-gold), var(--world-gold)) 11px 11px / 19px 1px no-repeat,
+    linear-gradient(var(--world-gold), var(--world-gold)) 11px 11px / 1px 15px no-repeat,
+    linear-gradient(var(--world-gold), var(--world-gold)) calc(100% - 11px) 11px / 19px 1px no-repeat,
+    linear-gradient(var(--world-gold), var(--world-gold)) calc(100% - 11px) 11px / 1px 15px no-repeat,
+    linear-gradient(180deg, #060b1090, transparent 16%, transparent 80%, #090d1480);
+}
+
+#lucky-world canvas.world-canvas {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+#lucky-world .world-stage-badge {
+  position: absolute;
+  z-index: 2;
+  top: 19px;
+  left: 20px;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 3px 7px 3px 4px;
+  border: 1px solid #f5cc8c69;
+  border-radius: 5px;
+  background: #14282bf2;
+  color: var(--world-text);
+  font-size: 0.64rem;
+  font-weight: 800;
+  letter-spacing: 0.11em;
+  pointer-events: none;
+}
+
+#lucky-world .world-stage-badge strong {
+  display: grid;
+  place-items: center;
+  min-width: 20px;
+  height: 17px;
+  padding-inline: 2px;
+  border-radius: 2px;
+  background: var(--world-gold);
+  color: #3d2b20;
+  font-size: 0.7rem;
+  letter-spacing: 0.025em;
+}
+
+#lucky-world .world-markers {
+  position: absolute;
+  z-index: 2;
+  inset: 0;
+  pointer-events: none;
+}
+
+#lucky-world .world-marker {
+  position: absolute;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 7px;
+  transform: translate(-50%, -100%);
+  border: 1px solid #b9a48988;
+  border-radius: 5px;
+  background: #14282beb;
+  color: var(--world-text);
+  box-shadow: 0 2px 8px #090b1180;
+  font-size: 0.75rem;
+  font-weight: 800;
+  line-height: 1.05;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+  user-select: none;
+}
+
+#lucky-world .world-marker::before {
+  flex: none;
+  width: 5px;
+  height: 5px;
+  margin: 0 1px;
+  transform: rotate(45deg);
+  background: var(--marker-accent, var(--world-gold));
+  content: '';
+}
+
+#lucky-world .world-marker[data-current='true'] {
+  border-color: var(--marker-accent, var(--world-gold));
+  background: #251f21;
+}
+
+#lucky-world .world-command {
+  display: grid;
+  grid-template-columns: minmax(260px, 0.85fr) minmax(0, 1.15fr);
+  align-items: stretch;
+  border: 1px solid var(--world-line);
+  border-top: 0;
+  border-radius: 0 0 14px 14px;
+  background: linear-gradient(125deg, #252a2b, #172327 47%, #152528);
+}
+
+#lucky-world .world-controls,
+#lucky-world .world-prompt {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  padding: 10px 13px;
+}
+
+#lucky-world .world-controls {
+  gap: 13px;
+  border-right: 1px solid var(--world-line);
+}
+
+#lucky-world .world-dpad {
+  display: grid;
+  flex: none;
+  grid-template: repeat(2, 30px) / repeat(3, 34px);
+  gap: 3px;
+}
+
+#lucky-world .world-dpad button {
+  display: grid;
+  place-items: center;
+  border: 1px solid #ad967363;
+  border-radius: 6px;
+  background: #1b3337;
+  color: var(--world-teal);
+  font: 800 1.13rem / 1 system-ui, sans-serif;
+  touch-action: none;
+  user-select: none;
+}
+
+#lucky-world [data-world-move='up'] { grid-area: 1 / 2; }
+#lucky-world [data-world-move='left'] { grid-area: 2 / 1; }
+#lucky-world [data-world-move='down'] { grid-area: 2 / 2; }
+#lucky-world [data-world-move='right'] { grid-area: 2 / 3; }
+
+#lucky-world .world-dpad button[data-pressed],
+#lucky-world .world-dpad button:active {
+  border-color: var(--world-teal);
+  background: #396363;
+  color: #fff2d9;
+}
+
+#lucky-world #lucky-world-instructions {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+#lucky-world .world-help strong,
+#lucky-world .world-prompt-copy strong {
+  display: block;
+  font-size: 1rem;
+  font-weight: 800;
+  line-height: 1.18;
+}
+
+#lucky-world .world-keys {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  margin-top: 5px;
+  color: var(--world-muted);
+  font-size: 0.76rem;
+}
+
+#lucky-world kbd {
+  padding: 2px 5px;
+  border: 1px solid #bda17973;
+  border-radius: 4px;
+  background: #182426;
+  color: var(--world-gold);
+  font: 800 0.72rem / 1.15 Barlow, system-ui, sans-serif;
+  white-space: nowrap;
+}
+
+#lucky-world .world-touch-hint {
+  display: none;
+}
+
+#lucky-world .world-prompt {
+  justify-content: space-between;
+  gap: 12px;
+}
+
+#lucky-world .world-prompt-copy {
+  min-width: 0;
+}
+
+#lucky-world .world-prompt-copy p {
+  margin-top: 2px;
+  color: var(--world-muted);
+  font-size: 0.84rem;
+  line-height: 1.3;
+}
+
+#lucky-world .world-prompt[data-near='true'] .world-prompt-copy strong {
+  color: var(--world-teal);
+}
+
+#lucky-world .world-interact,
+#lucky-world .world-action {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-width: 0;
+  min-height: 44px;
+  padding: 8px 13px;
+  border: 1px solid #edbd81;
+  border-radius: 7px;
+  background: var(--world-gold);
+  color: #271d1d;
+  font-weight: 800;
+  line-height: 1.15;
+  text-align: center;
+}
+
+#lucky-world .world-interact {
+  flex: 0 0 auto;
+  max-width: 54%;
+}
+
+#lucky-world .world-interact[aria-disabled='true'],
+#lucky-world .world-action:disabled {
+  border-color: #8c806b8c;
+  background: #283439;
+  color: #c4baaa;
+  cursor: default;
+}
+
+#lucky-world .world-interact[aria-disabled='true'] kbd {
+  color: var(--world-text);
+}
+
+#lucky-world .world-feedback {
+  margin-top: 9px;
+  padding: 9px 12px;
+  border: 1px solid var(--world-line);
+  border-radius: 8px;
+  background: #202c2a;
+  color: var(--world-teal);
+  font-weight: 700;
+}
+
+#lucky-world .world-progress {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(200px, 0.82fr);
+  align-items: center;
+  gap: 10px 23px;
+  margin: 11px 0 0;
+  padding: 12px 15px;
+  border: 1px solid var(--world-line);
+  border-radius: 10px;
+  background: linear-gradient(110deg, #30252a, #24242a 75%, #242a2b);
+}
+
+#lucky-world .world-progress-copy > strong {
+  display: block;
+  margin-top: 4px;
+  font-size: 1.13rem;
+  font-weight: 800;
+  line-height: 1.15;
+}
+
+#lucky-world .world-progress-copy > p:not(.world-small),
+#lucky-world .world-meter-detail {
+  margin-top: 3px;
+  color: var(--world-muted);
+  font-size: 0.83rem;
+  line-height: 1.25;
+}
+
+#lucky-world .world-progress-meter > p:first-child {
+  font-size: 0.86rem;
+  font-weight: 800;
+}
+
+#lucky-world .world-progress progress {
+  display: block;
+  width: 100%;
+  height: 6px;
+  margin: 5px 0 4px;
+  accent-color: var(--world-gold);
+}
+
+#lucky-world .world-progress progress::-webkit-progress-bar {
+  border-radius: 9px;
+  background: #4b3c39;
+}
+
+#lucky-world .world-progress progress::-webkit-progress-value {
+  border-radius: 9px;
+  background: linear-gradient(90deg, #bf8958, var(--world-gold));
+}
+
+#lucky-world .world-progress progress::-moz-progress-bar {
+  border-radius: 9px;
+  background: var(--world-gold);
+}
+
+#lucky-world[data-renderer='text'] .world-fallback {
+  margin-top: 6px;
+  padding: clamp(12px, 2.5vw, 24px);
+  border: 1px solid var(--world-line);
+  border-radius: 13px;
+  background: radial-gradient(ellipse at 100% 0%, #244343, transparent 60%), #18262b;
+}
+
+#lucky-world .world-fallback h2 {
+  color: var(--world-gold);
+  font-size: clamp(1.3rem, 2.5vw, 1.75rem);
+}
+
+#lucky-world .world-fallback > p {
+  margin-top: 4px;
+  color: var(--world-muted);
+}
+
+#lucky-world .world-fallback-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 205px), 1fr));
+  gap: 7px;
+  margin: 14px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+#lucky-world .world-fallback-item {
+  min-width: 0;
+  padding: 8px;
+  border: 1px solid #98794b58;
+  border-radius: 7px;
+  background: #162126;
+}
+
+#lucky-world .world-fallback-item .world-action {
+  justify-content: flex-start;
+  width: 100%;
+  text-align: left;
+}
+
+#lucky-world .world-fallback-item > strong {
+  display: block;
+  padding: 6px 4px 0;
+  color: var(--world-muted);
+}
+
+#lucky-world .world-fallback-item > p {
+  padding: 4px 4px 0;
+  color: var(--world-muted);
+  font-size: 0.85rem;
+}
+
+#lucky-world dialog.world-panel {
+  position: fixed;
+  inset: 0;
+  width: min(480px, calc(100% - 28px));
+  max-height: min(86vh, 630px);
+  max-height: min(86dvh, 630px);
+  margin: auto;
+  padding: clamp(14px, 4vw, 24px);
+  border: 1px solid #ad8e5e;
+  border-radius: 12px;
+  background: radial-gradient(ellipse at 100% 0%, #264346, transparent 70%), #19292d;
+  color: var(--world-text);
+  overflow: auto;
+  overscroll-behavior: contain;
+  box-shadow: 0 22px 60px #0009;
+}
+
+#lucky-world dialog.world-panel::backdrop {
+  background: #060d14c4;
+  backdrop-filter: blur(3px);
+}
+
+#lucky-world .world-panel-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 9px;
+  margin-bottom: 12px;
+}
+
+#lucky-world .world-panel-head h2 {
+  margin-top: 4px;
+  font: 900 clamp(1.27rem, 4.8vw, 1.75rem) / 1.12 Archivo, system-ui, sans-serif;
+  letter-spacing: -0.035em;
+}
+
+#lucky-world .world-close {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  border: 1px solid var(--world-line);
+  border-radius: 7px;
+  background: #294045;
+  color: var(--world-text);
+  font: 700 1.5rem / 1 system-ui, sans-serif;
+}
+
+#lucky-world dialog.world-panel p {
+  color: var(--world-muted);
+  font-size: 0.94rem;
+  line-height: 1.35;
+  white-space: normal;
+}
+
+#lucky-world dialog.world-panel .world-small {
+  color: var(--world-gold);
+  font-size: 0.71rem;
+}
+
+#lucky-world dialog.world-panel .world-panel-money {
+  margin-top: 12px;
+  color: var(--world-text);
+  font-size: 0.85rem;
+  font-weight: 800;
+}
+
+#lucky-world .world-panel-actions {
+  display: grid;
+  gap: 7px;
+  margin-top: 8px;
+}
+
+#lucky-world .world-action-secondary {
+  border-color: #a0835b9e;
+  background: #2b3f42;
+  color: var(--world-text);
+}
+
+#lucky-world .world-panel-hint {
+  margin-top: 9px;
+}
+
+#lucky-world .world-panel-feedback {
+  margin-top: 12px;
+  padding: 9px 10px;
+  border: 1px solid #71af9a8a;
+  border-radius: 7px;
+  background: #1f3c3a;
+  font-weight: 700;
+}
+
+#lucky-world dialog.world-panel .world-panel-feedback[data-tone='success'] {
+  color: var(--world-teal);
+}
+
+#lucky-world dialog.world-panel .world-panel-feedback[data-tone='error'] {
+  border-color: #de806b94;
+  background: #4b2930;
+  color: var(--world-rose);
+}
+
+#lucky-world .world-office-stats {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, auto);
+  gap: 6px 10px;
+  margin: 12px 0 0;
+  padding: 11px;
+  border: 1px solid var(--world-line);
+  border-radius: 7px;
+  background: #111c20;
+}
+
+#lucky-world .world-office-stats dt {
+  color: var(--world-muted);
+}
+
+#lucky-world .world-office-stats dd {
+  min-width: 0;
+  margin: 0;
+  color: var(--world-text);
+  font-weight: 800;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+#lucky-world .world-offers {
+  display: grid;
+  gap: 6px;
+  margin-top: 13px;
+}
+
+#lucky-world .world-offers button {
+  justify-content: space-between;
+  text-align: left;
+}
+
+#lucky-world .world-offers button > span {
+  color: var(--world-muted);
+  font-size: 0.8rem;
+  text-align: right;
+}
+
+#lucky-world .world-offers button[aria-pressed='true'] {
+  border-color: var(--world-teal);
+  background: #315654;
+}
+
+@media (hover: hover) {
+  #lucky-world .world-dpad button:hover,
+  #lucky-world .world-close:hover,
+  #lucky-world .world-action-secondary:not(:disabled):hover {
+    background: #37585a;
+  }
+
+  #lucky-world .world-interact:not([aria-disabled='true']):hover,
+  #lucky-world .world-action:not(.world-action-secondary, :disabled):hover {
+    background: #ffe1a7;
+  }
+}
+
+@media (pointer: coarse) {
+  #lucky-world .world-dpad {
+    grid-template: repeat(2, 44px) / repeat(3, 44px);
+  }
+
+  #lucky-world .world-keys {
+    display: none;
+  }
+
+  #lucky-world .world-touch-hint {
+    display: block;
+    margin-top: 2px;
+    color: var(--world-muted);
+    font-size: 0.77rem;
+  }
+
+  #lucky-world .world-interact kbd {
+    display: none;
+  }
+}
+
+@media (max-width: 760px) {
+  #lucky-world .world-command {
+    grid-template-columns: minmax(0, 0.78fr) minmax(0, 1.22fr);
+  }
+
+  #lucky-world .world-controls,
+  #lucky-world .world-prompt {
+    gap: 7px;
+    padding-inline: 9px;
+  }
+
+  #lucky-world .world-prompt-copy p {
+    font-size: 0.78rem;
+  }
+}
+
+@media (max-width: 560px) {
+  #lucky-world .world-heading {
+    position: relative;
+    display: block;
+    margin-bottom: 9px;
+    padding-top: 4px;
+  }
+
+  #lucky-world .world-kicker {
+    min-height: 17px;
+    padding-right: min(45%, 128px);
+    font-size: 0.65rem;
+  }
+
+  #lucky-world h1 {
+    font-size: clamp(1.45rem, 6.4vw, 2.15rem);
+  }
+
+  #lucky-world .world-guide {
+    font-size: 0.81rem;
+  }
+
+  #lucky-world .world-wallet {
+    position: absolute;
+    top: -5px;
+    right: 0;
+    gap: 5px;
+    min-width: 0;
+    max-width: 43%;
+    padding: 3px 6px;
+    border-radius: 6px;
+  }
+
+  #lucky-world .world-chip {
+    width: 20px;
+    height: 20px;
+    border-width: 2px;
+    font-size: 0.65rem;
+  }
+
+  #lucky-world .world-wallet .world-small {
+    font-size: 0.57rem;
+    letter-spacing: 0.1em;
+  }
+
+  #lucky-world .world-wallet strong {
+    font-size: 0.94rem;
+  }
+
+  #lucky-world .world-stage {
+    height: clamp(240px, 37vh, 335px);
+    height: clamp(240px, 37svh, 335px);
+    border-radius: 11px 11px 0 0;
+  }
+
+  #lucky-world .world-stage-badge {
+    top: 16px;
+    left: 16px;
+  }
+
+  #lucky-world .world-marker {
+    padding: 3px 5px;
+    font-size: 0.67rem;
+  }
+
+  #lucky-world .world-command {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  #lucky-world .world-controls {
+    flex-direction: column;
+    justify-content: center;
+    gap: 3px;
+    padding-block: 6px;
+  }
+
+  #lucky-world .world-dpad {
+    grid-template: repeat(2, 44px) / repeat(3, 44px);
+  }
+
+  #lucky-world .world-help strong,
+  #lucky-world .world-keys {
+    display: none;
+  }
+
+  #lucky-world .world-touch-hint {
+    display: block;
+    color: var(--world-muted);
+    font-size: 0.68rem;
+  }
+
+  #lucky-world .world-prompt {
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: center;
+    gap: 6px;
+    padding-block: 7px;
+  }
+
+  #lucky-world .world-prompt-copy strong {
+    font-size: 0.91rem;
+  }
+
+  #lucky-world .world-interact {
+    width: 100%;
+    max-width: none;
+    padding-inline: 6px;
+    font-size: 0.84rem;
+  }
+
+  #lucky-world .world-progress {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 7px;
+    padding: 10px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #lucky-world *,
+  #lucky-world *::before,
+  #lucky-world *::after {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+}
