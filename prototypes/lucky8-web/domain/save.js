@@ -63,8 +63,15 @@
       && isWallet(save.revision) && isWallet(save.balance)
       && isWallet(save.duelBalance) && isWallet(save.guestBalance)
       && Array.isArray(save.plots) && Array.isArray(save.venues)
+      && save.plots.every((plot) => isRecord(plot) && typeof plot.id === 'string')
+      && save.plots.some((plot) => plot.id === LEGACY_PLOT)
+      && save.venues.every((venue) => isRecord(venue) && typeof venue.id === 'string'
+        && Array.isArray(venue.staff) && venue.staff.every(isRecord) && Array.isArray(venue.slots))
       && isRecord(save.clock) && (save.raid === null || isRecord(save.raid))
       && isRecord(save.goals) && Array.isArray(save.favorites) && Array.isArray(save.history)
+      && Number.isSafeInteger(save.bet) && save.bet >= 1 && save.bet <= 10000
+      && typeof save.sound === 'boolean'
+      && [save.count, save.wins, save.best].every(isWallet)
   }
 
   function loadOrMigrate(storage, isGame) {
@@ -93,5 +100,64 @@
     return copy({ revision, balance, plots, venues, clock, raid, goals })
   }
 
-  window.Lucky8Save = Object.freeze({ migrateV1, loadOrMigrate, readWorld })
+  function toRuntime(save) {
+    const { schemaVersion, revision, plots, venues, clock, raid, goals, ...player } = copy(save)
+    const venue = venues.find((item) => item?.id === LEGACY_VENUE)
+    const staff = venue?.staff?.find((item) => item?.role === 'legacy')?.count
+    return {
+      ...player,
+      tycoon: window.Lucky8Tycoon.normalize(venue ? {
+        owned: true,
+        slots: venue.slots,
+        staff,
+        guests: venue.guests,
+        vault: venue.vault,
+        lastNet: venue.lastNet,
+      } : null),
+    }
+  }
+
+  function saveRuntime(storage, previous, expectedRevision, runtime, isGame) {
+    try {
+      const raw = storage.getItem(V2_KEY)
+      if (raw === null) {
+        if (expectedRevision !== null) return null
+      } else {
+        const existing = parse(raw)
+        if (!isV2(existing) || existing.revision !== expectedRevision) return null
+      }
+
+      const imported = migrateV1(runtime, isGame)
+      if (!imported || !isWallet(previous.revision + 1)) return null
+      const { plots, venues, clock, raid, goals, ...player } = imported
+      const venue = venues[0]
+      const next = {
+        ...player,
+        revision: previous.revision + 1,
+        plots: previous.plots.map((plot) => plot.id === LEGACY_PLOT ? plots[0] : plot),
+        venues: previous.venues.slice(),
+        clock: previous.clock,
+        raid: previous.raid,
+        goals: previous.goals,
+      }
+      if (venue) {
+        const index = next.venues.findIndex((item) => item.id === LEGACY_VENUE)
+        if (index < 0) next.venues.push(venue)
+        else {
+          const prior = next.venues[index]
+          next.venues[index] = {
+            ...prior, ...venue,
+            staff: [...prior.staff.filter((item) => item.role !== 'legacy'), ...venue.staff],
+            protection: prior.protection,
+          }
+        }
+      }
+      storage.setItem(V2_KEY, JSON.stringify(next))
+      return next
+    } catch {
+      return null
+    }
+  }
+
+  window.Lucky8Save = Object.freeze({ V2_KEY, migrateV1, loadOrMigrate, readWorld, toRuntime, saveRuntime })
 })()

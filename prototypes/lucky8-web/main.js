@@ -40,41 +40,28 @@ const compact = new Intl.NumberFormat('de-DE', { notation: 'compact', maximumFra
 const fmt = (n) => digits.format(n)
 const main = $('#main')
 const modal = $('#modal')
-const storageKey = 'lucky8.v1'
 const tycoon = window.Lucky8Tycoon
+const saveDomain = window.Lucky8Save
 const START_CHIPS = 1000000 // Existing wallet uses hundredths of a chip.
+const isGame = (id) => Object.hasOwn(catalog, id)
+const storage = {
+  getItem: (key) => window.localStorage.getItem(key),
+  setItem: (key, value) => window.localStorage.setItem(key, value),
+}
 function randomSample() {
   const sample = new Uint32Array(1)
   crypto.getRandomValues(sample)
   return sample[0] / 4294967296
 }
-let state = {
-  balance: START_CHIPS,
-  duelBalance: START_CHIPS,
-  guestBalance: START_CHIPS,
-  tycoon: tycoon.normalize(null),
-  bet: 100,
-  favorites: [],
-  history: [],
-  sound: true,
-  count: 0,
-  wins: 0,
-  best: 0,
-}
+let state
+let worldSave
+let savedRevision
 function loadState() {
-  try {
-    const saved = JSON.parse(localStorage.getItem(storageKey))
-    if (!saved || !Number.isSafeInteger(saved.balance) || saved.balance < 0) return
-    if (!Number.isSafeInteger(saved.duelBalance) || saved.duelBalance < 0) saved.duelBalance = START_CHIPS
-    if (!Number.isSafeInteger(saved.guestBalance) || saved.guestBalance < 0) saved.guestBalance = START_CHIPS
-    saved.tycoon = tycoon.normalize(saved.tycoon)
-    saved.history = (Array.isArray(saved.history) ? saved.history : [])
-      .filter((entry) => entry && Object.hasOwn(catalog, entry.id))
-      .slice(0, 50)
-    saved.favorites = (Array.isArray(saved.favorites) ? saved.favorites : []).filter((id) => Object.hasOwn(catalog, id))
-    saved.bet = Math.max(1, Math.min(10000, Math.round(saved.bet) || 100))
-    Object.assign(state, saved)
-  } catch {}
+  const { state: loaded, status } = saveDomain.loadOrMigrate(storage, isGame)
+  worldSave = loaded ?? saveDomain.migrateV1({ balance: START_CHIPS }, isGame)
+  state = saveDomain.toRuntime(worldSave)
+  savedRevision = status === 'v2' || status === 'migrated' ? worldSave.revision : null
+  $('#save-warning').hidden = status === 'empty' || savedRevision !== null
 }
 loadState()
 let page = 'world'
@@ -99,11 +86,16 @@ function displayBalance() {
   $('#wallet .plus').hidden = !isDuel && (state.tycoon.owned || state.balance >= 100)
 }
 
-function save() {
+function save(next = state) {
+  const written = saveDomain.saveRuntime(storage, worldSave, savedRevision, next, isGame)
+  $('#save-warning').hidden = !!written
+  if (written) {
+    state = next
+    worldSave = written
+    savedRevision = written.revision
+  }
   displayBalance()
-  try {
-    localStorage.setItem(storageKey, JSON.stringify(state))
-  } catch {}
+  return !!written
 }
 
 function sound(effect) {
@@ -171,9 +163,8 @@ function wallet() {
   dialog(isDuel ? 'Duellchips' : 'Neuer Anlauf', total + detail +
     `<button class="primary" id="confirm">${icon('plus')}${isDuel ? '10.000 Duellchips holen' : 'Mit 10.000 Chips neu starten'}</button>`, () => {
       if (!isDuel && (state.balance >= 100 || state.tycoon.owned)) return
-      if (isDuel) state.duelBalance += START_CHIPS
-      else state.balance = START_CHIPS
-      save()
+      const next = { ...state, [key]: isDuel ? state.duelBalance + START_CHIPS : START_CHIPS }
+      if (!save(next)) return
       worldView?.refresh()
       sound('win')
       toast(isDuel ? '+10.000 Duellchips' : '10.000 Chips Startkapital', 'won')
@@ -381,17 +372,20 @@ function showGame(id) {
         return 0
       }
       $('#toast').className = ''
-      session.wager = state.bet
-      session.localDuel = localDuel
+      const wager = state.bet
+      const next = { ...state, [walletKey]: state[walletKey] - wager * 100 }
+      let guestToppedUp = false
       if (localDuel) {
-        if (state.guestBalance < session.wager * 100) {
-          state.guestBalance += START_CHIPS
-          toast('Spieler 2 erhält 10.000 Chips', 'won')
+        if (next.guestBalance < wager * 100) {
+          next.guestBalance += START_CHIPS
+          guestToppedUp = true
         }
-        state.guestBalance -= session.wager * 100
+        next.guestBalance -= wager * 100
       }
-      state[walletKey] -= session.wager * 100
-      save()
+      if (!save(next)) return 0
+      session.wager = wager
+      session.localDuel = localDuel
+      if (guestToppedUp) toast('Spieler 2 erhält 10.000 Chips', 'won')
       lock(true)
       result.className = 'result'
       result.removeAttribute('title')
@@ -442,12 +436,13 @@ function showWorld() {
     games: Object.entries(catalog).map(([id, game]) => ({ id, name: game.name, type: game.type })),
     tycoon,
     read: () => ({ balance: state.balance, tycoon: state.tycoon }),
+    readWorld: () => saveDomain.readWorld(worldSave),
     act(action) {
       const result = tycoon.transact(state.tycoon, state.balance, action)
       if (result.error) return result.error
-      state.tycoon = result.state
-      state.balance = result.balance
-      save()
+      if (!save({ ...state, tycoon: result.state, balance: result.balance })) {
+        return 'Die Aktion wurde nicht gespeichert.'
+      }
       sound(action.type === 'collect' ? 'win' : 'pop')
       return null
     },
@@ -544,7 +539,7 @@ $('#profile').onclick = () =>
   )
 
 window.addEventListener('storage', (event) => {
-  if (event.key !== storageKey) return
+  if (event.key !== saveDomain.V2_KEY) return
   const bet = state.bet
   loadState()
   if (activeGame) state.bet = bet
@@ -563,7 +558,5 @@ window.setInterval(() => {
   if (document.hidden || !state.tycoon.owned) return
   const round = tycoon.shift(state.tycoon, randomSample)
   if (!round.served.length) return
-  state.tycoon = round.state
-  save()
-  worldView?.refresh(round)
+  if (save({ ...state, tycoon: round.state })) worldView?.refresh(round)
 }, tycoon.SHIFT_MS)

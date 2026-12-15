@@ -12,7 +12,8 @@ are preserved separately from the main balance and are not exposed to the
 world view. Clock fields are initial display values, not a running clock; raid
 and takeover behavior are not implemented by this contract.
 
-The module currently runs in isolation: the live browser still uses v1 and
-does not yet expose `readWorld()`. `loadOrMigrate()` reports `v2`, `migrated`,
-`empty`, `blocked`, `unavailable`, or `write-failed`. On a failed write, `state`
-is the read-only fallback projection for callers, not a committed v2 save.
+The browser host supplies `readWorld()` alongside the old `read()` interface.
+It keeps the old world view and its rules, but writes only v2. `loadOrMigrate()`
+reports `v2`, `migrated`, `empty`, `blocked`, `unavailable`, or `write-failed`.
+On a failed migration write, `state` is a fallback projection, not a committed
+v2 save. Browser and offline-file saves are still separate storage areas.

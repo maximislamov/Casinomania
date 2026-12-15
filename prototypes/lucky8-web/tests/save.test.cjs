@@ -12,7 +12,8 @@ for (const path of ['tycoon.js', 'domain/save.js']) {
   const filename = join(__dirname, '..', path)
   vm.runInContext(readFileSync(filename, 'utf8'), sandbox, { filename })
 }
-const { loadOrMigrate, readWorld } = sandbox.window.Lucky8Save
+const { loadOrMigrate, readWorld, toRuntime, saveRuntime } = sandbox.window.Lucky8Save
+const { transact } = sandbox.window.Lucky8Tycoon
 const v1Key = 'lucky8.v1'
 const v2Key = 'lucky8.v2'
 const isGame = (id) => ['coin', 'dice', 'plinko', 'slots'].includes(id)
@@ -89,4 +90,35 @@ test('a world view cannot modify the saved state', () => {
   view.venues[0].slots[0] = null
   view.venues[0].staff[0].count = 0
   assert.deepEqual(json(readWorld(state)), fixtures[1].world)
+})
+
+test('buying Club 08 after import updates v2 only and survives reload', () => {
+  const disk = storage({ ...fixtures[0].legacy, balance: 1500000 })
+  const backup = disk.getItem(v1Key)
+  const { state } = loadOrMigrate(disk, isGame)
+  const player = toRuntime(state)
+  const bought = transact(player.tycoon, player.balance, { type: 'buy' })
+  assert.equal(bought.error, null)
+  const committed = saveRuntime(disk, state, state.revision,
+    { ...player, balance: bought.balance, tycoon: bought.state }, isGame)
+  const reloaded = loadOrMigrate(disk, isGame).state
+  assert.equal(committed.revision, 1)
+  assert.equal(reloaded.balance, 0)
+  assert.equal(reloaded.plots[0].venueId, 'club-08')
+  assert.equal(toRuntime(reloaded).tycoon.slots[0], 'slots')
+  assert.equal(reloaded.duelBalance, player.duelBalance)
+  assert.equal(disk.getItem(v1Key), backup)
+})
+
+test('saving with a stale revision or a failed write leaves the last v2 intact', () => {
+  const disk = storage(fixtures[1].legacy)
+  const { state } = loadOrMigrate(disk, isGame)
+  const player = toRuntime(state)
+  const next = saveRuntime(disk, state, state.revision, { ...player, balance: 15000 }, isGame)
+  const backup = disk.getItem(v2Key)
+  assert.equal(saveRuntime(disk, state, state.revision, player, isGame), null)
+  const broken = { getItem: disk.getItem, setItem() { throw new Error('Quota exceeded') } }
+  assert.equal(saveRuntime(broken, next, next.revision, toRuntime(next), isGame), null)
+  assert.equal(disk.getItem(v2Key), backup)
+  assert.equal(loadOrMigrate(disk, isGame).state.balance, 15000)
 })
