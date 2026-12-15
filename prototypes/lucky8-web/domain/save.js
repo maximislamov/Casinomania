@@ -101,7 +101,7 @@
   }
 
   function toRuntime(save) {
-    const { schemaVersion, revision, plots, venues, clock, raid, goals, ...player } = copy(save)
+    const { schemaVersion, revision, plots, venues, clock, raid, goals, buildReceipt, ...player } = copy(save)
     const venue = venues.find((item) => item?.id === LEGACY_VENUE)
     const staff = venue?.staff?.find((item) => item?.role === 'legacy')?.count
     return {
@@ -139,6 +139,7 @@
         clock: previous.clock,
         raid: previous.raid,
         goals: previous.goals,
+        ...(previous.buildReceipt ? { buildReceipt: previous.buildReceipt } : {}),
       }
       if (venue) {
         const index = next.venues.findIndex((item) => item.id === LEGACY_VENUE)
@@ -159,5 +160,7 @@
     }
   }
 
-  window.Lucky8Save = Object.freeze({ V2_KEY, migrateV1, loadOrMigrate, readWorld, toRuntime, saveRuntime })
+  window.Lucky8Save = Object.freeze({
+    V2_KEY, LEGACY_PLOT, LEGACY_VENUE, migrateV1, loadOrMigrate, readWorld, toRuntime, saveRuntime,
+  })
 })()

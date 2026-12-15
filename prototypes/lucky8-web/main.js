@@ -42,6 +42,7 @@ const main = $('#main')
 const modal = $('#modal')
 const tycoon = window.Lucky8Tycoon
 const saveDomain = window.Lucky8Save
+const property = window.Lucky8Property
 const START_CHIPS = 1000000 // Existing wallet uses hundredths of a chip.
 const isGame = (id) => Object.hasOwn(catalog, id)
 const storage = {
@@ -86,8 +87,8 @@ function displayBalance() {
   $('#wallet .plus').hidden = !isDuel && (state.tycoon.owned || state.balance >= 100)
 }
 
-function save(next = state) {
-  const written = saveDomain.saveRuntime(storage, worldSave, savedRevision, next, isGame)
+function save(next = state, previous = worldSave) {
+  const written = saveDomain.saveRuntime(storage, previous, savedRevision, next, isGame)
   $('#save-warning').hidden = !!written
   if (written) {
     state = next
@@ -452,13 +453,34 @@ function showGame(id) {
   session.cleanup = game.mount($('#board'), api)
 }
 
+function dispatch(command) {
+  return property.dispatch(worldSave, command, (updates, buildReceipt) =>
+    save({ ...state, ...updates }, { ...worldSave, buildReceipt }))
+}
+
 function showWorld() {
   worldView = window.Lucky8World.mount(main, {
     games: Object.entries(catalog).map(([id, game]) => ({ id, name: game.name, type: game.type })),
     tycoon,
     read: () => ({ balance: state.balance, tycoon: state.tycoon }),
-    readWorld: () => saveDomain.readWorld(worldSave),
+    readWorld: () => ({ ...saveDomain.readWorld(worldSave), offers: property.offers(worldSave) }),
+    dispatch,
     act(action) {
+      if (action?.type === 'buy') {
+        const result = dispatch({
+          commandId: `legacy-buy-${worldSave.revision}`,
+          expectedRevision: worldSave.revision,
+          type: 'build',
+          payload: { plotId: saveDomain.LEGACY_PLOT, kind: 'casino' },
+        })
+        if (result.ok) {
+          sound('pop')
+          return null
+        }
+        if (result.error === 'PLOT_OCCUPIED') return 'Du besitzt bereits ein Casino.'
+        if (result.error === 'INSUFFICIENT_FUNDS') return 'Nicht genug Spielchips.'
+        return 'Die Aktion wurde nicht gespeichert.'
+      }
       const result = tycoon.transact(state.tycoon, state.balance, action)
       if (result.error) return result.error
       if (!save({ ...state, tycoon: result.state, balance: result.balance })) {
