@@ -43,6 +43,7 @@ const modal = $('#modal')
 const tycoon = window.Lucky8Tycoon
 const saveDomain = window.Lucky8Save
 const property = window.Lucky8Property
+const operations = window.Lucky8Operations
 const START_CHIPS = 1000000 // Existing wallet uses hundredths of a chip.
 const isGame = (id) => Object.hasOwn(catalog, id)
 const storage = {
@@ -454,6 +455,10 @@ function showGame(id) {
 }
 
 function dispatch(command) {
+  if (command?.type === 'collect') {
+    return operations.collect(worldSave, command, (next) =>
+      save({ ...state, balance: next.balance, tycoon: saveDomain.toRuntime(next).tycoon }, next))
+  }
   return property.dispatch(worldSave, command, (updates, buildReceipt) =>
     save({ ...state, ...updates }, { ...worldSave, buildReceipt }))
 }
@@ -481,12 +486,28 @@ function showWorld() {
         if (result.error === 'INSUFFICIENT_FUNDS') return 'Nicht genug Spielchips.'
         return 'Die Aktion wurde nicht gespeichert.'
       }
+      if (action?.type === 'collect') {
+        const result = dispatch({
+          commandId: `legacy-collect-${worldSave.revision}`,
+          expectedRevision: worldSave.revision,
+          type: 'collect',
+          payload: { venueId: saveDomain.LEGACY_VENUE },
+        })
+        if (result.ok) {
+          sound('win')
+          return null
+        }
+        if (result.error === 'EMPTY_VAULT') return 'Kein Guthaben im Tresor.'
+        if (result.error === 'INVALID_VENUE') return 'Kaufe zuerst das Casino.'
+        if (result.error === 'BALANCE_LIMIT') return 'Der Kontostand w\u00e4re zu hoch.'
+        return 'Die Aktion wurde nicht gespeichert.'
+      }
       const result = tycoon.transact(state.tycoon, state.balance, action)
       if (result.error) return result.error
       if (!save({ ...state, tycoon: result.state, balance: result.balance })) {
         return 'Die Aktion wurde nicht gespeichert.'
       }
-      sound(action.type === 'collect' ? 'win' : 'pop')
+      sound('pop')
       return null
     },
     play: navigate,
