@@ -1,8 +1,10 @@
 # Casino Mania
 
-Casino Mania is a standalone Windows PC game: walk the 3D street, build
-Club 08 for 15,000 fictional chips, enter your casino and play Lucky 7 at
-a station, then return to the same spot. The city view and game rules are
+Casino Mania is a standalone Windows PC game. You start on the 3D street
+with 10,000 fictional chips and can play Lucky 7 in the public Lucky8 hall
+before owning a casino. Once you have 15,000 chips, build Club 08 across
+the street and play at your own Lucky 7 station. Leaving the game board
+takes you back to the same spot. The city view and game rules are
 reused from the Lucky8 browser prototype at build time; the app does not
 load the prototype or its saves. Every round is saved before its animation,
 so restarting does not charge it twice. Known scope: no live NPC shifts, no

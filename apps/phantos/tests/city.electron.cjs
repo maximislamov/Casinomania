@@ -35,7 +35,7 @@ const watch = (page, remote, errors) => {
   page.on('websocket', (socket) => remote.push(`ws:${socket.url()}`))
 }
 
-test('Casino Mania builds Club 08, sells only Lucky 7, plays it and persists', async () => {
+test('Casino Mania funds Club 08 by playing in Lucky8, then plays and persists at home', async () => {
   const profile = mkdtempSync(join(tmpdir(), 'casino-mania-'))
   const remote = []
   const errors = []
@@ -60,14 +60,43 @@ test('Casino Mania builds Club 08, sells only Lucky 7, plays it and persists', a
     assert.equal(await buildButton(page).isDisabled(), true)
     assert.match(await page.locator('.world-panel-hint').textContent(), /fehlen Spielchips/)
 
-    // Fixture seed: a funded v2 world, then one reload (explicit test setup).
-    await page.evaluate((key) => {
-      const world = window.Lucky8Save.migrateV1({ balance: 1510000 }, (id) => id === 'slots')
-      localStorage.setItem(key, JSON.stringify(world))
-    }, KEY)
-    await page.reload()
-    await page.waitForLoadState('domcontentloaded')
-    await area(page, 'street').waitFor({ timeout: 20000 })
+    // A new player can fund the build at the public station without editing the save.
+    await page.keyboard.press('Escape')
+    await page.locator('.world-panel').waitFor({ state: 'hidden' })
+    await walk(page, ['w'], 'Lucky8 betreten')
+    assert.equal(await page.locator('.world-prompt-copy p').textContent(), 'Lucky 7 mit Spielchips')
+    await page.keyboard.press('e')
+    await area(page, 'casino').waitFor()
+    assert.equal(await page.locator('.world-guide').textContent(), 'Lucky 7 am Automaten')
+    await walk(page, ['w'], 'Lucky 7 spielen')
+    await page.keyboard.press('e')
+    await page.locator('.lucky7-spin').waitFor()
+    await page.locator('#wager').fill('250')
+    await page.evaluate(() => {
+      window.qaRngSamples = [0, 0, 16.5 / 24, 0, 8.5 / 24, 0].map((s) => Math.round(s * 4294967296))
+      window.qaRngIndex = 0
+      const original = Crypto.prototype.getRandomValues
+      Crypto.prototype.getRandomValues = function (array) {
+        if (array instanceof Uint32Array && array.length === 1) {
+          array[0] = window.qaRngSamples[window.qaRngIndex++ % window.qaRngSamples.length]
+          return array
+        }
+        return original.call(this, array)
+      }
+    })
+    await page.locator('.lucky7-spin').click()
+    await page.waitForFunction(
+      () => document.getElementById('balance').textContent.trim() === '16.000',
+      null, { timeout: 15000 })
+    const funded = await saved(page)
+    assert.equal(funded.balance, 1600000)
+    assert.equal(funded.plots.find(({ id }) => id === 'plot-08').venueId, null)
+    assert.deepEqual(funded.history, [{ id: 'slots', wager: 25000, payout: 625000, label: '3×7' }])
+    await page.locator('#return').click()
+    await area(page, 'casino').waitFor()
+    await walk(page, ['s'], 'Zur Straße')
+    await page.keyboard.press('e')
+    await area(page, 'street').waitFor()
 
     // Avatar sampling plus a save gate that fails only the city key on demand.
     await page.evaluate((key) => {
@@ -93,15 +122,15 @@ test('Casino Mania builds Club 08, sells only Lucky 7, plays it and persists', a
     await buildButton(page).click()
     await page.getByText('Der Bau wurde nicht gespeichert. Bitte versuche es erneut.').waitFor()
     let state = await saved(page)
-    assert.equal(state.balance, 1510000)
+    assert.deepEqual(state, funded)
     assert.equal(state.plots.find(({ id }) => id === 'plot-08').venueId, null)
 
-    // Retry books exactly once: 15,100 -> 100 chips, Club 08 with starter slots.
+    // Retry books exactly once: 16,000 -> 1,000 chips, Club 08 with starter slots.
     await page.evaluate(() => { window.qaFailSave = false })
     await buildButton(page).click()
     await action(page, 'Privatcasino betreten').waitFor()
     state = await saved(page)
-    assert.equal(state.balance, 10000)
+    assert.equal(state.balance, 100000)
     assert.equal(state.plots.find(({ id }) => id === 'plot-08').venueId, 'club-08')
     assert.equal(state.venues.find(({ id }) => id === 'club-08').slots[0], 'slots')
 
@@ -116,7 +145,7 @@ test('Casino Mania builds Club 08, sells only Lucky 7, plays it and persists', a
       const view = window.CasinoManiaCity.open().read()
       return { balance: view.balance, first: view.tycoon.slots[0], second: view.tycoon.slots[1] }
     })
-    assert.deepEqual(pads, { balance: 10000, first: 'slots', second: null })
+    assert.deepEqual(pads, { balance: 100000, first: 'slots', second: null })
 
     await walk(page, ['d', 'w'], 'Stellplatz 2 bebauen')
     await page.keyboard.press('e')
@@ -138,19 +167,9 @@ test('Casino Mania builds Club 08, sells only Lucky 7, plays it and persists', a
     assert.equal(await page.evaluate(() => document.getElementById('city').hidden), true)
     assert.equal(await page.evaluate(() => document.getElementById('game').hidden), false)
 
-    // Deterministic reels: 3x7 pays 25x on the default 100-chip stake.
-    await page.evaluate(() => {
-      window.qaRngSamples = [0, 0, 16.5 / 24, 0, 8.5 / 24, 0].map((s) => Math.round(s * 4294967296))
-      window.qaRngIndex = 0
-      const original = Crypto.prototype.getRandomValues
-      Crypto.prototype.getRandomValues = function (array) {
-        if (array instanceof Uint32Array && array.length === 1) {
-          array[0] = window.qaRngSamples[window.qaRngIndex++ % window.qaRngSamples.length]
-          return array
-        }
-        return original.call(this, array)
-      }
-    })
+    // Deterministic reels: 3x7 pays 25x on a 100-chip stake.
+    await page.locator('#wager').fill('100')
+    const beforePrivateRound = await saved(page)
 
     // A failed save must not charge the round: status explains, inputs stay live.
     await page.evaluate(() => { window.qaFailSave = true })
@@ -160,8 +179,7 @@ test('Casino Mania builds Club 08, sells only Lucky 7, plays it and persists', a
     assert.equal(await page.locator('#wager').isEnabled(), true)
     assert.equal(await page.locator('.lucky7-spin').isEnabled(), true)
     state = await saved(page)
-    assert.equal(state.balance, 10000)
-    assert.equal(state.history.length, 0)
+    assert.deepEqual(state, beforePrivateRound)
 
     // Real spin with the same samples: 25x win, persisted before animation ends.
     await page.evaluate(() => {
@@ -170,10 +188,11 @@ test('Casino Mania builds Club 08, sells only Lucky 7, plays it and persists', a
     })
     await page.locator('.lucky7-spin').click()
     await page.waitForFunction(
-      () => document.getElementById('balance').textContent.trim() === '2.500',
+      () => document.getElementById('balance').textContent.trim() === '3.400',
       null, { timeout: 15000 })
     state = await saved(page)
-    assert.equal(state.balance, 250000)
+    assert.equal(state.balance, 340000)
+    assert.equal(state.history.length, 2)
     assert.equal(state.history[0].id, 'slots')
     assert.equal(state.history[0].wager, 10000)
     assert.equal(state.history[0].payout, 250000)
@@ -201,7 +220,7 @@ test('Casino Mania builds Club 08, sells only Lucky 7, plays it and persists', a
     await page.keyboard.press('e')
     await area(page, 'owner').waitFor()
     state = await saved(page)
-    assert.equal(state.balance, 250000)
+    assert.equal(state.balance, 340000)
     assert.equal(state.plots.find(({ id }) => id === 'plot-08').venueId, 'club-08')
     assert.equal(state.venues.length, 1)
     assert.equal(state.venues[0].id, 'club-08')
@@ -217,9 +236,9 @@ test('Casino Mania builds Club 08, sells only Lucky 7, plays it and persists', a
     watch(page, remote, errors)
     await page.waitForLoadState('domcontentloaded')
     await area(page, 'street').waitFor({ timeout: 20000 })
-    assert.equal((await page.locator('.world-wallet strong').textContent()).trim(), '2.500')
+    assert.equal((await page.locator('.world-wallet strong').textContent()).trim(), '3.400')
     const state = await saved(page)
-    assert.equal(state.balance, 250000)
+    assert.equal(state.balance, 340000)
     assert.equal(state.venues.length, 1)
     assert.equal(state.venues[0].id, 'club-08')
     assert.equal(state.venues[0].slots[0], 'slots')

@@ -1137,7 +1137,8 @@
     function targetInfo(target) {
       const state = snapshot.tycoon
       switch (target.kind) {
-        case 'entrance': return { label: 'Lucky8', title: 'Lucky8 Spielhalle', caption: 'Lucky8 betreten', detail: '12 Spiele mit Spielchips', tint: GOLD }
+        case 'entrance': return { label: 'Lucky8', title: 'Lucky8 Spielhalle', caption: 'Lucky8 betreten',
+          detail: games.length === 1 ? `${games[0].name} mit Spielchips` : `${games.length} Spiele mit Spielchips`, tint: GOLD }
         case 'parcel': {
           if (ownsParcel()) {
             return { label: 'Club 08', title: 'Dein Privatcasino', caption: 'Privatcasino betreten', detail: 'Bereit für deine nächste Schicht', tint: MINT }
@@ -1333,7 +1334,8 @@
         : position.area === 'casino' ? [...publicTargets, EXIT] : [OFFICE, ...PAD_TARGETS, EXIT]
       section.dataset.area = position.area
       title.textContent = AREAS[position.area].name
-      guide.textContent = AREAS[position.area].guide
+      guide.textContent = position.area === 'casino' && games.length === 1
+        ? `${games[0].name} am Automaten` : AREAS[position.area].guide
       stageCode.textContent = AREAS[position.area].code
       stageMode.textContent = position.area === 'street' ? 'AUSSEN' : position.area === 'casino' ? 'SPIELHALLE' : 'PRIVAT'
       clearInput()
