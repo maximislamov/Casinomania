@@ -23,6 +23,7 @@
   const xzTarget = (key, kind, x, z, labelY) => ({ key, kind, x, z, labelY })
   const ENTRANCE = xzTarget('entrance', 'entrance', 0, 0, 2.35)
   const PLOT_ID = 'plot-08'
+  const LEGACY_VENUE_ID = 'club-08'
   const PARCEL = xzTarget(PLOT_ID, 'parcel', 0, 14.2, 1.65)
   const PARCEL_FOOTPRINT = { x: 0, z: 17.15, w: 4.4, d: 4.15 }
   const PARCEL_RETURN = { area: 'street', x: PARCEL.x, z: PARCEL.z - 0.7, facing: 0 }
@@ -961,10 +962,11 @@
     let rank = tycoon.tier(snapshot.tycoon)
     // The pre-M1 host still exposes the original license action.
     const usesBuildContract = typeof options.readWorld === 'function' && typeof options.dispatch === 'function'
-    let construction = usesBuildContract ? options.readWorld() : null
-    const ownsParcel = () => usesBuildContract
-      ? construction.plots.some((plot) => plot.id === PLOT_ID && plot.venueId)
-      : snapshot.tycoon.owned
+    let construction = options.readWorld?.()
+    const parcelVenueId = () => construction
+      ? construction.plots.find(({ id }) => id === PLOT_ID)?.venueId ?? null
+      : snapshot.tycoon.owned ? LEGACY_VENUE_ID : null
+    const ownsParcel = () => parcelVenueId() !== null
     const buildOffer = () => {
       if (usesBuildContract) {
         return construction.offers?.find(({ type, targetId, kind }) => type === 'build' && targetId === PLOT_ID && kind === 'casino')
@@ -973,7 +975,8 @@
       return { price: tycoon.COST, enabled, reason: enabled ? null : 'INSUFFICIENT_FUNDS' }
     }
     let position = { ...locationInWorld }
-    if (position.area === 'owner' && !ownsParcel()) position = { ...PARCEL_RETURN }
+    const displacedOwner = () => position.area === 'owner' && position.venueId !== parcelVenueId()
+    if (displacedOwner()) position = { ...PARCEL_RETURN }
 
     const section = element('section', 'world-shell')
     section.id = 'lucky-world'
@@ -1332,6 +1335,8 @@
       currentTargets = position.area === 'street' ? [ENTRANCE, PARCEL]
         : position.area === 'casino' ? [...publicTargets, EXIT] : [OFFICE, ...PAD_TARGETS, EXIT]
       section.dataset.area = position.area
+      if (position.area === 'owner') section.dataset.venueId = position.venueId
+      else delete section.dataset.venueId
       title.textContent = AREAS[position.area].name
       guide.textContent = AREAS[position.area].guide
       stageCode.textContent = AREAS[position.area].code
@@ -1360,6 +1365,7 @@
       if (area !== 'street') position = { area, x: 0, z: 8, facing: 0 }
       else if (lastArea === 'owner') position = { ...PARCEL_RETURN }
       else position = { area, x: 0, z: 1.65, facing: Math.PI }
+      if (area === 'owner') position.venueId = parcelVenueId()
       note()
       setArea(true)
     }
@@ -1579,10 +1585,10 @@
     function refresh(round) {
       if (disposed) return
       snapshot = options.read()
-      if (usesBuildContract) construction = options.readWorld()
+      construction = options.readWorld?.()
       rank = tycoon.tier(snapshot.tycoon)
       if (round && Array.isArray(round.served)) recentPads = round.served.map((index) => index + 1).join(', ')
-      if (position.area === 'owner' && !ownsParcel()) {
+      if (displacedOwner()) {
         dismissPanel(false)
         enter('street')
       }
