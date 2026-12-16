@@ -664,6 +664,11 @@
       });
       var finals = plan.map(function (item) { return item.finalSymbol; });
 
+      if (api.commit) {
+        var outcome = describeResult(finals);
+        if (!api.commit(outcome.multiplier, outcome.label)) return;
+      }
+
       running = true;
       finished = false;
       winFlash = false;

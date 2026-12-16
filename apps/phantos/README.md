@@ -1,9 +1,10 @@
 # Phantos
 
 Phantos is a standalone Windows PC game. The Lucky8 browser prototype remains
-an unchanged reference. This shell does not load it, depend on its browser
-save, or include any minigames yet. The app will adopt the minigames selectively;
-the four duels are intended to run offline against bots on fictional chips.
+an unchanged reference; Phantos does not load it or use its browser save.
+Lucky 7 is playable with an independent local fictional-chip balance. A
+round is saved before its animation, so restarting does not charge it twice.
+The 3D world, remaining games, and four offline bot duels are not included yet.
 
 From `apps/phantos` on Windows with Node.js and npm:
 

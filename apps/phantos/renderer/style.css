@@ -46,3 +46,12 @@ h1 {
 .tagline { margin: .8rem 0 2.4rem; font-size: clamp(1.2rem, 3vw, 1.8rem); }
 .status { margin: 0; padding-top: 1rem; border-top: 1px solid var(--line); line-height: 1.55; }
 .status span { display: block; margin-bottom: .3rem; }
+
+.game-room h1 { font-size: clamp(2.4rem, 7vw, 4.8rem); }
+.game-room .tagline { margin: .5rem 0 1rem; }
+.game-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .6rem; margin-bottom: 1rem; }
+.game-toolbar p { margin: 0; }
+.game-toolbar input { width: 6rem; padding: .35rem; font: inherit; }
+#last-round, #wallet-status { margin: .7rem 0 0; }
+#last-round:empty, #wallet-status:empty { display: none; }
+#wallet-status { color: var(--brass); }

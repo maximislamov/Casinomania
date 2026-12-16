@@ -3,16 +3,26 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; base-uri 'none'; form-action 'none'">
   <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="games/lucky7.css">
   <title>Phantos</title>
 </head>
 <body>
-  <main>
+  <main class="game-room">
     <p class="eyebrow">001 / PC-EINZELSPIEL</p>
     <h1>Phantos</h1>
-    <p class="tagline">Ein Casino. Dein Betrieb.</p>
-    <p class="status"><span>Entwicklungsstand</span> Eigenst&auml;ndiger Programmstart.<br>Die Spiele sind noch nicht eingebunden.</p>
+    <p class="tagline">Lucky 7</p>
+    <div class="game-toolbar">
+      <p>Deine Spielchips: <output id="balance" aria-live="polite"></output></p>
+      <label>Einsatz <input id="wager" type="number" min="1" max="10000" step="1" value="100"></label>
+    </div>
+    <div id="board"></div>
+    <p id="last-round"></p>
+    <p id="wallet-status" role="status"></p>
   </main>
+  <script src="wallet.js"></script>
+  <script src="games/lucky7.js"></script>
+  <script src="play.js"></script>
 </body>
 </html>
