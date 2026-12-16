@@ -59,3 +59,5 @@ h1 {
 .city-room { width: min(76rem, calc(100% - 2rem)); padding: clamp(.65rem, 2.5vw, 1.75rem); }
 #return { margin-bottom: 1rem; font: inherit; }
 main[hidden] { display: none; }
+#station-controls { min-inline-size: 0; margin: 0; padding: 0; border: 0; }
+#save-notice { margin: 0 0 .8rem; padding: .75rem; border: 1px solid var(--line); color: var(--brass); }

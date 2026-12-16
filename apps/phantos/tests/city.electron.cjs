@@ -249,3 +249,45 @@ test('Casino Mania funds Club 08 by playing in Lucky8, then plays and persists a
   assert.deepEqual(remote, [])
   assert.deepEqual(errors, [])
 })
+
+test('Casino Mania warns on the street and blocks spending with a damaged save', async () => {
+  const profile = mkdtempSync(join(tmpdir(), 'casino-mania-blocked-'))
+  const app = await _electron.launch({ executablePath: EXE, args: [`--user-data-dir=${profile}`] })
+  try {
+    const page = await app.firstWindow()
+    await area(page, 'street').waitFor({ timeout: 20000 })
+    assert.equal(await page.locator('#save-notice').isVisible(), false)
+    const damage = '{damaged v2'
+    const legacy = JSON.stringify({ version: 1, balance: 2000000, lastRound: null })
+    const wallet = 'phantos.wallet.v1'
+    await page.evaluate(([key, value, oldKey, oldValue]) => {
+      localStorage.setItem(key, value)
+      localStorage.setItem(oldKey, oldValue)
+    }, [KEY, damage, wallet, legacy])
+    await page.reload()
+    await area(page, 'street').waitFor({ timeout: 20000 })
+    await page.getByRole('alert').filter({ hasText: 'wird nicht überschrieben' }).waitFor()
+    assert.equal((await page.locator('.world-wallet strong').textContent()).trim(), '20.000')
+
+    await walk(page, ['s'], 'Bauangebot ansehen')
+    await page.keyboard.press('e')
+    assert.equal(await buildButton(page).isDisabled(), true)
+    assert.match(await page.locator('.world-panel-hint').textContent(), /Bauen ist gesperrt/)
+    await page.keyboard.press('Escape')
+    await page.locator('.world-panel').waitFor({ state: 'hidden' })
+    await walk(page, ['w'], 'Lucky8 betreten')
+    await page.keyboard.press('e')
+    await area(page, 'casino').waitFor()
+    await walk(page, ['w'], 'Lucky 7 spielen')
+    await page.keyboard.press('e')
+    await page.locator('.lucky7-spin').waitFor()
+    assert.equal(await page.locator('.lucky7-spin').isDisabled(), true)
+    assert.equal(await page.locator('#wager').isDisabled(), true)
+    assert.equal(await page.locator('#return').isEnabled(), true)
+    assert.match(await page.locator('#wallet-status').textContent(), /wird nicht überschrieben/)
+    assert.deepEqual(await page.evaluate((keys) => keys.map((key) => localStorage.getItem(key)),
+      [KEY, wallet]), [damage, legacy])
+  } finally {
+    await app.close()
+  }
+})

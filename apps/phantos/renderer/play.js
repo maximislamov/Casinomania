@@ -6,6 +6,14 @@
   const status = byId('wallet-status')
   const goBack = byId('return')
   const city = window.CasinoManiaCity.open()
+  const unavailable = 'Der Spielstand ist nicht verfügbar und wird nicht überschrieben.'
+  const notice = byId('save-notice')
+  if (city.blocked) {
+    notice.hidden = false
+    notice.textContent = `${unavailable} Angezeigte Spielchips sind nur eine Vorschau.`
+    input.disabled = true
+    byId('station-controls').disabled = true
+  }
   const tycoon = window.Lucky8Tycoon
   const machines = Object.create(tycoon.MACHINES)
   Object.defineProperty(machines, 'slots', { value: tycoon.MACHINES.slots, enumerable: true })
@@ -61,7 +69,7 @@
     disposeGame = undefined
     byId('game').hidden = true
     byId('city').hidden = false
-    worldView = window.Lucky8World.mount(byId('city'), {
+    worldView = window.Lucky8World.mount(byId('city-world'), {
       ...city, format, tycoon: playableTycoon,
       games: [{ id: 'slots', name: 'Lucky 7', type: 'Automat' }],
       play: showGame,
@@ -74,7 +82,7 @@
     worldView = undefined
     byId('city').hidden = true
     byId('game').hidden = false
-    status.textContent = city.blocked ? 'Der Spielstand ist nicht verfügbar und wird nicht überschrieben.' : ''
+    status.textContent = city.blocked ? unavailable : ''
     render()
     disposeGame = window.PhantosGames.lucky7.mount(byId('board'), table)
     goBack.focus()

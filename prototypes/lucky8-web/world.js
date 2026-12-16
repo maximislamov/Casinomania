@@ -30,6 +30,7 @@
     PLOT_OCCUPIED: 'Dieses Grundstück ist bereits bebaut.',
     INSUFFICIENT_FUNDS: 'Dir fehlen Spielchips für den Bau. Spiele in der Lucky8-Halle, um mehr zu verdienen.',
     STALE_REVISION: 'Das Angebot wurde aktualisiert. Prüfe den Preis und versuche es erneut.',
+    SAVE_BLOCKED: 'Der Spielstand ist nicht verfügbar. Bauen ist gesperrt.',
     SAVE_FAILED: 'Der Bau wurde nicht gespeichert. Bitte versuche es erneut.',
   })
   const EXIT = xzTarget('exit', 'exit', 0, 10, 0.72)

@@ -71,7 +71,14 @@
     }
     return {
       blocked, read, dispatch, act, settle,
-      readWorld() { return { ...saves.readWorld(world), offers: property.offers(world) } },
+      readWorld() {
+        const offers = property.offers(world)
+        return {
+          ...saves.readWorld(world),
+          offers: blocked ? offers.map((offer) => offer.reason === 'PLOT_OCCUPIED' ? offer
+            : { ...offer, enabled: false, reason: 'SAVE_BLOCKED' }) : offers,
+        }
+      },
     }
   }
 
