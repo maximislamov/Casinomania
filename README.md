@@ -1,9 +1,9 @@
 # Casinomania
 
-Phantos ist das eigenstaendige PC-Aufbauspiel: vom Gast zum Betreiber eines
-3D-Casinos mit fiktiven Spielchips. Der separate [Windows-App-Einstieg](apps/phantos/README.md)
-ist in Arbeit. Lucky8 3D bleibt der spielbare Browser-Referenzprototyp; seine
-Minispiele werden gezielt uebernommen, nicht die Lucky8-App selbst.
+Casino Mania ist ein eigenstaendiges PC-Aufbauspiel: vom Gast zum Betreiber
+eines 3D-Casinos mit fiktiven Spielchips. [Die Windows-App](apps/phantos/README.md)
+verwendet Lucky8 3D als Referenz; Minispiele sind Stationen in derselben Welt,
+keine eigenen Programme.
 
 ## Spielen und testen
 

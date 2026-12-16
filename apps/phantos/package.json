@@ -1,13 +1,15 @@
 {
   "name": "phantos",
-  "productName": "Phantos",
+  "productName": "Casino Mania",
   "version": "0.1.0",
-  "description": "Standalone Phantos PC game",
+  "description": "Standalone Casino Mania PC game",
   "private": true,
   "main": "main.cjs",
   "scripts": {
+    "prestart": "node prepare-city.cjs",
     "start": "electron .",
-    "package:win": "electron-packager . Phantos --platform=win32 --arch=x64 --asar --out=dist"
+    "prepackage:win": "node prepare-city.cjs",
+    "package:win": "electron-packager . CasinoMania --platform=win32 --arch=x64 --asar --out=dist"
   },
   "devDependencies": {
     "@electron/packager": "20.3.1",

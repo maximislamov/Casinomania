@@ -1,18 +1,21 @@
 'use strict'
 
+const fs = require('node:fs')
 const path = require('node:path')
 const { app, BrowserWindow } = require('electron')
 
-app.setName('Phantos')
+app.setName('Casino Mania')
 const profile = app.commandLine.getSwitchValue('user-data-dir')
-if (profile) app.setPath('userData', path.resolve(profile))
+const userData = profile ? path.resolve(profile) : path.join(app.getPath('appData'), 'Phantos')
+fs.mkdirSync(userData, { recursive: true })
+app.setPath('userData', userData)
 
 if (app.requestSingleInstanceLock()) {
   let window
 
   app.whenReady().then(async () => {
     window = new BrowserWindow({
-      title: 'Phantos',
+      title: 'Casino Mania',
       width: 1100,
       height: 760,
       minWidth: 360,
