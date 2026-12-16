@@ -35,6 +35,21 @@ const watch = (page, remote, errors) => {
   page.on('websocket', (socket) => remote.push(`ws:${socket.url()}`))
 }
 
+async function controlShiftTicks(page) {
+  await page.addInitScript(() => {
+    const setInterval = window.setInterval
+    window.setInterval = (callback, delay, ...args) => {
+      if (delay === window.Lucky8Tycoon?.SHIFT_MS) {
+        window.qaShiftTick = () => callback(...args)
+        return 0
+      }
+      return setInterval.call(window, callback, delay, ...args)
+    }
+  })
+  await page.waitForLoadState('load')
+  await page.reload()
+}
+
 test('Casino Mania funds Club 08 by playing in Lucky8, then plays and persists at home', async () => {
   const profile = mkdtempSync(join(tmpdir(), 'casino-mania-'))
   const remote = []
@@ -44,6 +59,7 @@ test('Casino Mania funds Club 08 by playing in Lucky8, then plays and persists a
   try {
     const page = await app.firstWindow()
     watch(page, remote, errors)
+    await controlShiftTicks(page)
     await page.waitForLoadState('domcontentloaded')
     await page.waitForSelector('#city')
     assert.equal(await page.title(), 'Casino Mania')
@@ -234,6 +250,7 @@ test('Casino Mania funds Club 08 by playing in Lucky8, then plays and persists a
   try {
     const page = await reopened.firstWindow()
     watch(page, remote, errors)
+    await controlShiftTicks(page)
     await page.waitForLoadState('domcontentloaded')
     await area(page, 'street').waitFor({ timeout: 20000 })
     assert.equal((await page.locator('.world-wallet strong').textContent()).trim(), '3.400')
@@ -287,6 +304,90 @@ test('Casino Mania warns on the street and blocks spending with a damaged save',
     assert.match(await page.locator('#wallet-status').textContent(), /wird nicht überschrieben/)
     assert.deepEqual(await page.evaluate((keys) => keys.map((key) => localStorage.getItem(key)),
       [KEY, wallet]), [damage, legacy])
+  } finally {
+    await app.close()
+  }
+})
+
+test('Casino Mania books casino shifts per venue and collects only the Club 08 vault', async () => {
+  const profile = mkdtempSync(join(tmpdir(), 'casino-mania-shifts-'))
+  const app = await _electron.launch({ executablePath: EXE, args: [`--user-data-dir=${profile}`] })
+  try {
+    const page = await app.firstWindow()
+    await controlShiftTicks(page)
+    await area(page, 'street').waitFor({ timeout: 20000 })
+    await page.evaluate(() => window.qaShiftTick())
+    assert.equal(await saved(page), null)
+
+    const seeded = await page.evaluate((key) => {
+      const state = window.Lucky8Save.migrateV1({ balance: 90000, duelBalance: 32100,
+        guestBalance: 23400, tycoon: { owned: true } }, (id) => id === 'slots')
+      state.plots.push({ id: 'test-plot', venueId: 'test-casino' })
+      state.venues.push({ ...state.venues[0], id: 'test-casino', plotId: 'test-plot', vault: 5000, guests: 4 })
+      localStorage.setItem(key, JSON.stringify(state))
+      return state
+    }, KEY)
+    await page.reload()
+    await area(page, 'street').waitFor({ timeout: 20000 })
+    await page.evaluate((key) => {
+      const setItem = Storage.prototype.setItem
+      Storage.prototype.setItem = function (name, value) {
+        if (name === key && window.qaFailShift) throw new DOMException('QA write failure', 'QuotaExceededError')
+        return setItem.call(this, name, value)
+      }
+      const random = Crypto.prototype.getRandomValues
+      Crypto.prototype.getRandomValues = function (array) {
+        if (array.length !== 1) return random.call(this, array)
+        array[0] = 0xffffffff
+        return array
+      }
+      Object.defineProperty(document, 'hidden', { configurable: true, get: () => !!window.qaHidden })
+      window.qaHidden = true
+      window.qaShiftTick()
+    }, KEY)
+    assert.deepEqual(await saved(page), seeded)
+    await page.evaluate(() => {
+      window.qaHidden = false
+      window.qaFailShift = true
+      window.qaShiftTick()
+    })
+    assert.deepEqual(await saved(page), seeded)
+    await page.evaluate(() => {
+      window.qaFailShift = false
+      window.qaShiftTick()
+    })
+    const shifted = await saved(page)
+    assert.deepEqual(shifted, { ...seeded, revision: seeded.revision + 1, venues: [
+      { ...seeded.venues[0], guests: 1, vault: 10000, lastNet: 10000,
+        lastShift: { venueId: 'club-08', served: [0], net: 10000 } },
+      { ...seeded.venues[1], guests: 5, vault: 15000, lastNet: 10000,
+        lastShift: { venueId: 'test-casino', served: [0], net: 10000 } },
+    ] })
+
+    // A newer external write must not be clobbered by the next shift tick.
+    const external = { ...shifted, revision: shifted.revision + 1 }
+    await page.evaluate(([key, value]) => localStorage.setItem(key, value), [KEY, JSON.stringify(external)])
+    await page.evaluate(() => window.qaShiftTick())
+    assert.deepEqual(await saved(page), external)
+    await page.evaluate(([key, value]) => localStorage.setItem(key, value), [KEY, JSON.stringify(shifted)])
+
+    await walk(page, ['s'], 'Privatcasino betreten')
+    await page.keyboard.press('e')
+    await area(page, 'owner').waitFor()
+    await walk(page, ['w'], 'Büro öffnen')
+    await page.keyboard.press('e')
+    assert.equal(await page.locator('.world-office-stats dd').nth(3).textContent(), '100 Chips')
+    await action(page, 'Chips abholen').click()
+    const collected = await saved(page)
+    assert.equal(collected.revision, shifted.revision + 1)
+    assert.equal(collected.balance, 100000)
+    assert.equal(collected.duelBalance, seeded.duelBalance)
+    assert.equal(collected.guestBalance, seeded.guestBalance)
+    assert.deepEqual(collected.venues[0], { ...shifted.venues[0], vault: 0 })
+    assert.deepEqual(collected.venues[1], shifted.venues[1])
+    await page.reload()
+    await area(page, 'street').waitFor({ timeout: 20000 })
+    assert.deepEqual(await saved(page), collected)
   } finally {
     await app.close()
   }

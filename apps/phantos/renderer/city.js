@@ -5,6 +5,7 @@
   const saves = window.Lucky8Save
   const property = window.Lucky8Property
   const operations = window.Lucky8Operations
+  const shifts = window.Lucky8Shifts
   const isGame = (id) => id === 'slots'
   const KEY = 'casino-mania.city.v2'
   const PREVIOUS_WALLET = 'phantos.wallet.v1'
@@ -29,17 +30,26 @@
     let revision = ['v2', 'migrated'].includes(loaded.status) ? world.revision : null
     const blocked = ['blocked', 'unavailable'].includes(loaded.status)
     const read = () => saves.toRuntime(world)
-    function persist(player, previous = world) {
-      if (blocked) return false
-      const next = saves.saveRuntime(storage, previous, revision, player, isGame)
+    function accept(next) {
       if (!next) return false
       world = next
       revision = next.revision
       return true
     }
+    function persist(player, previous = world) {
+      return !blocked && accept(saves.saveRuntime(storage, previous, revision, player, isGame))
+    }
+    function persistWorld(next) {
+      return !blocked && accept(saves.saveWorld(storage, next, revision))
+    }
+    function shift(rng) {
+      if (blocked) return []
+      const next = shifts.step(world, rng)
+      return next.rounds.length && persistWorld(next.world) ? next.rounds : []
+    }
     function dispatch(command) {
       if (command?.type === 'collect') {
-        return operations.collect(world, command, (next) => persist(saves.toRuntime(next), next))
+        return operations.collect(world, command, persistWorld)
       }
       return property.dispatch(world, command, (next, receipt) =>
         persist({ ...read(), ...next }, { ...world, buildReceipt: receipt }))
@@ -67,10 +77,10 @@
       const balance = player.balance - wager + payout
       if (!Number.isSafeInteger(payout) || !Number.isSafeInteger(balance)) return false
       const history = [{ id: 'slots', wager, payout, label }, ...player.history].slice(0, 50)
-      return persist({ ...player, balance, history })
+      return persistWorld({ ...world, balance, history })
     }
     return {
-      blocked, read, dispatch, act, settle,
+      blocked, read, dispatch, act, settle, shift,
       readWorld() {
         const offers = property.offers(world)
         return {

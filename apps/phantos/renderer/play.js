@@ -31,8 +31,9 @@
     byId('last-round').textContent = last ? `Letzte Runde: ${last.label}. Einsatz ${format(last.wager)}, Auszahlung ${format(last.payout)}.` : ''
   }
 
+  const random = () => crypto.getRandomValues(new Uint32Array(1))[0] / 4294967296
   const table = {
-    random: () => crypto.getRandomValues(new Uint32Array(1))[0] / 4294967296,
+    random,
     start() {
       if (city.blocked) return false
       const chips = input.valueAsNumber
@@ -90,7 +91,15 @@
 
   goBack.addEventListener('click', showCity)
   showCity()
+  const shiftTimer = window.setInterval(() => {
+    if (document.hidden) return
+    const rounds = city.shift(random)
+    if (!rounds.length) return
+    const round = rounds.find(({ venueId }) => venueId === window.Lucky8Save.LEGACY_VENUE)
+    worldView?.refresh(round)
+  }, tycoon.SHIFT_MS)
   window.addEventListener('pagehide', () => {
+    window.clearInterval(shiftTimer)
     worldView?.dispose()
     disposeGame?.()
   }, { once: true })

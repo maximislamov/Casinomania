@@ -7,10 +7,12 @@ the street and play at your own Lucky 7 station. Leaving the game board
 takes you back to the same spot. The city view and game rules are
 reused from the Lucky8 browser prototype at build time; the app does not
 load the prototype or its saves. Every round is saved before its animation,
-so restarting does not charge it twice. Known scope: no live NPC shifts, no
-night cycle, no raids, no second business, and no installer yet. If the
-active save cannot be read, the city warns at startup, disables
-construction and betting, and does not overwrite the existing save.
+so restarting does not charge it twice. NPC shifts run in the visible app at
+the browser prototype's cadence; each casino has its own vault, and Club 08
+profits are collected at its office. There is no night cycle, raid system,
+second business, or installer yet. If the active save cannot be read, the
+city warns at startup, disables construction and betting, and does not
+overwrite the existing save.
 
 From `apps/phantos` on Windows with Node.js and npm:
 
