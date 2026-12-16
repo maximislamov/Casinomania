@@ -45,9 +45,12 @@
       }
 
       const venue = selectedVenue()
+      const vault = venue?.vault
+      const available = Number.isSafeInteger(vault)
       selection.disabled = !venue
-      balance.textContent = venue ? `Tresor: ${format(venue.vault)} Spielchips` : 'Kein Betrieb verfügbar.'
-      collect.disabled = !venue || venue.vault <= 0
+      balance.textContent = available ? `Tresor: ${format(vault)} Spielchips`
+        : venue ? 'Tresorstand nicht verfügbar.' : 'Kein Betrieb verfügbar.'
+      collect.disabled = !available || vault <= 0
     }
 
     selection.onchange = () => {
@@ -56,7 +59,7 @@
     }
     collect.onclick = () => {
       const venue = selectedVenue()
-      if (!venue || venue.vault <= 0) return
+      if (!Number.isSafeInteger(venue?.vault) || venue.vault <= 0) return
 
       const result = dispatch({
         commandId: Array.from(crypto.getRandomValues(new Uint32Array(4))).join('-'),
