@@ -23,6 +23,7 @@
   const xzTarget = (key, kind, x, z, labelY) => ({ key, kind, x, z, labelY })
   const ENTRANCE = xzTarget('entrance', 'entrance', 0, 0, 2.35)
   const PLOT_ID = 'plot-08'
+  const LEGACY_VENUE_ID = 'club-08'
   const PARCEL = xzTarget(PLOT_ID, 'parcel', 0, 14.2, 1.65)
   const PARCEL_FOOTPRINT = { x: 0, z: 17.15, w: 4.4, d: 4.15 }
   const PARCEL_RETURN = { area: 'street', x: PARCEL.x, z: PARCEL.z - 0.7, facing: 0 }
@@ -30,6 +31,7 @@
     PLOT_OCCUPIED: 'Dieses Grundstück ist bereits bebaut.',
     INSUFFICIENT_FUNDS: 'Dir fehlen Spielchips für den Bau. Spiele in der Lucky8-Halle, um mehr zu verdienen.',
     STALE_REVISION: 'Das Angebot wurde aktualisiert. Prüfe den Preis und versuche es erneut.',
+    SAVE_BLOCKED: 'Der Spielstand ist nicht verfügbar. Bauen ist gesperrt.',
     SAVE_FAILED: 'Der Bau wurde nicht gespeichert. Bitte versuche es erneut.',
   })
   const EXIT = xzTarget('exit', 'exit', 0, 10, 0.72)
@@ -400,9 +402,16 @@
       box(club, brass, x + side * 1.8, 1.58, front - 0.07, 0.11, 2.85, 0.16)
       box(club, mint, x + side * 1.8, 1.76, front - 0.16, 0.071, 0.93, 0.05)
     }
-    sign(club, 'CLUB 08', 'DEIN PRIVATCASINO', MINT, x, 2.67, front - 0.115, 3.19, 0.84).rotation.y = Math.PI
+    const clubSign = sign(club, 'CLUB 08', 'DEIN PRIVATCASINO', MINT, x, 2.67, front - 0.115, 3.19, 0.84)
+    const occupiedSign = sign(club, 'GRUNDSTÜCK 08', 'BELEGT', MINT, x, 2.67, front - 0.115, 3.19, 0.84)
+    clubSign.rotation.y = occupiedSign.rotation.y = Math.PI
     fixed.add(kit.batch(vacant), kit.batch(club))
-    return { group: fixed, blockers, update(owned) { vacant.visible = !owned; club.visible = owned } }
+    return { group: fixed, blockers, update(venueId) {
+      vacant.visible = venueId === null
+      club.visible = venueId !== null
+      clubSign.visible = venueId === LEGACY_VENUE_ID
+      occupiedSign.visible = !clubSign.visible
+    } }
   }
 
   function carpet(kit) {
@@ -870,11 +879,11 @@
       }
       return {
         canvas: renderer.domElement,
-        enter(position, state, tier, ownsParcel) {
+        enter(position, state, tier, venueId) {
           if (world) scene.remove(world.group)
           area = position.area
           world = areas[area] ||= area === 'street' ? makeStreet(T, kit) : makeInterior(T, kit, area, games)
-          if (area === 'street') world.update(ownsParcel)
+          if (area === 'street') world.update(venueId)
           else world.update?.(state, tier)
           scene.background = new T.Color(area === 'street' ? 0x172a39 : 0x17242a)
           scene.fog = new T.Fog(scene.background, area === 'street' ? 18 : 20, area === 'street' ? 46 : 49)
@@ -883,8 +892,8 @@
           avatar.root.rotation.y = position.facing
           follow(position, 0, true)
         },
-        refresh(state, tier, ownsParcel) {
-          areas.street?.update(ownsParcel)
+        refresh(state, tier, venueId) {
+          areas.street?.update(venueId)
           areas.owner?.update(state, tier)
         },
         shift(served) { if (area === 'owner') world.shift(served, performance.now() / 1000) },
@@ -961,11 +970,13 @@
     let rank = tycoon.tier(snapshot.tycoon)
     // The pre-M1 host still exposes the original license action.
     const usesBuildContract = typeof options.readWorld === 'function' && typeof options.dispatch === 'function'
-    let construction = usesBuildContract ? options.readWorld() : null
-    const ownsParcel = () => usesBuildContract
-      ? construction.plots.some((plot) => plot.id === PLOT_ID && plot.venueId)
-      : snapshot.tycoon.owned
+    let construction = options.readWorld?.()
+    const parcelVenueId = () => construction
+      ? construction.plots.find(({ id }) => id === PLOT_ID)?.venueId ?? null
+      : snapshot.tycoon.owned ? LEGACY_VENUE_ID : null
+    const canEnterClub = () => parcelVenueId() === LEGACY_VENUE_ID
     const buildOffer = () => {
+      if (parcelVenueId() !== null) return null
       if (usesBuildContract) {
         return construction.offers?.find(({ type, targetId, kind }) => type === 'build' && targetId === PLOT_ID && kind === 'casino')
       }
@@ -973,7 +984,8 @@
       return { price: tycoon.COST, enabled, reason: enabled ? null : 'INSUFFICIENT_FUNDS' }
     }
     let position = { ...locationInWorld }
-    if (position.area === 'owner' && !ownsParcel()) position = { ...PARCEL_RETURN }
+    const displacedOwner = () => position.area === 'owner' && (!canEnterClub() || position.venueId !== parcelVenueId())
+    if (displacedOwner()) position = { ...PARCEL_RETURN }
 
     const section = element('section', 'world-shell')
     section.id = 'lucky-world'
@@ -1137,10 +1149,16 @@
     function targetInfo(target) {
       const state = snapshot.tycoon
       switch (target.kind) {
-        case 'entrance': return { label: 'Lucky8', title: 'Lucky8 Spielhalle', caption: 'Lucky8 betreten', detail: '12 Spiele mit Spielchips', tint: GOLD }
+        case 'entrance': return { label: 'Lucky8', title: 'Lucky8 Spielhalle', caption: 'Lucky8 betreten',
+          detail: games.length === 1 ? `${games[0].name} mit Spielchips` : `${games.length} Spiele mit Spielchips`, tint: GOLD }
         case 'parcel': {
-          if (ownsParcel()) {
+          const venueId = parcelVenueId()
+          if (venueId === LEGACY_VENUE_ID) {
             return { label: 'Club 08', title: 'Dein Privatcasino', caption: 'Privatcasino betreten', detail: 'Bereit für deine nächste Schicht', tint: MINT }
+          }
+          if (venueId !== null) {
+            return { label: 'Grundstück 08', title: 'Grundstück belegt',
+              detail: 'Für diesen Betrieb ist hier kein Innenraum zugänglich.', tint: MINT, locked: true }
           }
           const offer = buildOffer()
           return { label: 'Grundstück 08', title: 'Freie Baufläche', caption: 'Bauangebot ansehen',
@@ -1245,7 +1263,7 @@
 
     function buildFallback() {
       const state = snapshot.tycoon
-      const key = `${position.area}:${ownsParcel()}:${buildOffer()?.price}:${rank.capacity}:${state.slots.join(',')}`
+      const key = `${position.area}:${parcelVenueId()}:${buildOffer()?.price}:${rank.capacity}:${state.slots.join(',')}`
       if (fallbackKey === key) return
       fallbackKey = key
       const oldFocus = fallbackList.contains(document.activeElement) ? document.activeElement.dataset.worldTarget : ''
@@ -1275,11 +1293,13 @@
     function setProgress() {
       const { balance, tycoon: state } = snapshot
       walletValue.textContent = format(balance)
-      if (!ownsParcel()) {
+      if (!canEnterClub()) {
+        const occupied = parcelVenueId() !== null
         const offer = buildOffer()
         const price = offer?.price
         progressTitle.textContent = 'Dein eigenes Casino'
-        progressText.textContent = 'Die feste Baufläche gegenüber von Lucky8 ist für dein erstes Casino vorgesehen.'
+        progressText.textContent = occupied ? 'Das Grundstück gegenüber von Lucky8 ist bereits belegt.'
+          : 'Die feste Baufläche gegenüber von Lucky8 ist für dein erstes Casino vorgesehen.'
         meter.hidden = price == null
         meterLabel.textContent = price == null ? '' : `${format(balance)} / ${playersChips(price)}`
         meter.max = price || 1
@@ -1332,15 +1352,18 @@
       currentTargets = position.area === 'street' ? [ENTRANCE, PARCEL]
         : position.area === 'casino' ? [...publicTargets, EXIT] : [OFFICE, ...PAD_TARGETS, EXIT]
       section.dataset.area = position.area
+      if (position.area === 'owner') section.dataset.venueId = position.venueId
+      else delete section.dataset.venueId
       title.textContent = AREAS[position.area].name
-      guide.textContent = AREAS[position.area].guide
+      guide.textContent = position.area === 'casino' && games.length === 1
+        ? `${games[0].name} am Automaten` : AREAS[position.area].guide
       stageCode.textContent = AREAS[position.area].code
       stageMode.textContent = position.area === 'street' ? 'AUSSEN' : position.area === 'casino' ? 'SPIELHALLE' : 'PRIVAT'
       clearInput()
       promptKey = undefined
       if (view) {
         try {
-          view.enter(position, snapshot.tycoon, rank, ownsParcel())
+          view.enter(position, snapshot.tycoon, rank, parcelVenueId())
           view.resize(position)
           view.frame(position, 0, performance.now() / 1000, false, !!motion?.matches)
           buildMarkers()
@@ -1360,6 +1383,7 @@
       if (area !== 'street') position = { area, x: 0, z: 8, facing: 0 }
       else if (lastArea === 'owner') position = { ...PARCEL_RETURN }
       else position = { area, x: 0, z: 1.65, facing: Math.PI }
+      if (area === 'owner') position.venueId = parcelVenueId()
       note()
       setArea(true)
     }
@@ -1384,11 +1408,12 @@
         updatePanel = () => {
           balanceLine()
           const offer = buildOffer()
-          const owned = ownsParcel()
+          const owned = canEnterClub()
           buy.disabled = !owned && !offer?.enabled
           buy.textContent = owned ? 'Privatcasino betreten'
             : offer?.price != null ? `Club 08 bauen · ${playersChips(offer.price)}` : 'Club 08 bauen'
           hint.textContent = owned ? 'Du besitzt Club 08 bereits.'
+            : parcelVenueId() !== null ? 'Dieses Grundstück ist bereits bebaut.'
             : offer?.enabled ? 'Die Baukosten werden einmalig vom Spielchip-Guthaben abgezogen.'
               : BUILD_MESSAGES[offer?.reason] || 'Kein Bauangebot verfügbar.'
         }
@@ -1530,7 +1555,7 @@
     }
 
     function buildCasino() {
-      if (ownsParcel()) {
+      if (canEnterClub()) {
         dismissPanel(false)
         enter('owner')
         return
@@ -1564,7 +1589,7 @@
       switch (target.kind) {
         case 'entrance': enter('casino'); break
         case 'exit': enter('street'); break
-        case 'parcel': ownsParcel() ? enter('owner') : openPanel('parcel', source); break
+        case 'parcel': canEnterClub() ? enter('owner') : openPanel('parcel', source); break
         case 'office': openPanel('office', source); break
         case 'game': options.play(target.key); break
         case 'pad': {
@@ -1579,16 +1604,16 @@
     function refresh(round) {
       if (disposed) return
       snapshot = options.read()
-      if (usesBuildContract) construction = options.readWorld()
+      construction = options.readWorld?.()
       rank = tycoon.tier(snapshot.tycoon)
       if (round && Array.isArray(round.served)) recentPads = round.served.map((index) => index + 1).join(', ')
-      if (position.area === 'owner' && !ownsParcel()) {
+      if (displacedOwner()) {
         dismissPanel(false)
         enter('street')
       }
       if (view) {
         try {
-          view.refresh(snapshot.tycoon, rank, ownsParcel())
+          view.refresh(snapshot.tycoon, rank, parcelVenueId())
           if (round && Array.isArray(round.served)) view.shift(round.served)
           setMarkerText()
           setPrompt()
