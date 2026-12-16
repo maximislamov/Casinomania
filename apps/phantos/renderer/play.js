@@ -5,6 +5,7 @@
   const input = byId('wager')
   const status = byId('wallet-status')
   const goBack = byId('return')
+  const restartGuest = byId('restart-guest')
   const city = window.CasinoManiaCity.open()
   const unavailable = 'Der Spielstand ist nicht verfügbar und wird nicht überschrieben.'
   const notice = byId('save-notice')
@@ -27,6 +28,7 @@
   function render() {
     const { balance, history } = city.read()
     byId('balance').textContent = format(balance)
+    restartGuest.hidden = !city.canRestartGuest()
     const last = history.find(({ id }) => id === 'slots')
     byId('last-round').textContent = last ? `Letzte Runde: ${last.label}. Einsatz ${format(last.wager)}, Auszahlung ${format(last.payout)}.` : ''
   }
@@ -56,6 +58,7 @@
       }
       input.disabled = true
       goBack.disabled = true
+      restartGuest.hidden = true
       return true
     },
     finish() {
@@ -89,6 +92,15 @@
     goBack.focus()
   }
 
+  restartGuest.addEventListener('click', () => {
+    if (!city.restartGuest()) {
+      status.textContent = 'Der Neuanlauf wurde nicht gespeichert. Bitte versuche es erneut.'
+      return
+    }
+    render()
+    status.textContent = '10.000 Chips Startkapital.'
+    input.focus()
+  })
   goBack.addEventListener('click', showCity)
   showCity()
   const shiftTimer = window.setInterval(() => {

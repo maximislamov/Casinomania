@@ -14,6 +14,9 @@ second business, or installer yet. If the active save cannot be read, the
 city warns at startup, disables construction and betting, and does not
 overwrite the existing save.
 
+Before owning a business, a player with less than one chip can restore the
+original 10,000-chip bankroll from the Lucky 7 station.
+
 From `apps/phantos` on Windows with Node.js and npm:
 
 ```powershell

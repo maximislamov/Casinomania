@@ -52,6 +52,7 @@ h1 {
 .game-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .6rem; margin-bottom: 1rem; }
 .game-toolbar p { margin: 0; }
 .game-toolbar input { width: 6rem; padding: .35rem; font: inherit; }
+#restart-guest { margin-bottom: 1rem; font: inherit; }
 #last-round, #wallet-status { margin: .7rem 0 0; }
 #last-round:empty, #wallet-status:empty { display: none; }
 #wallet-status { color: var(--brass); }

@@ -392,3 +392,63 @@ test('Casino Mania books casino shifts per venue and collects only the Club 08 v
     await app.close()
   }
 })
+
+test('Casino Mania restores starting chips only for a guest with an exhausted wallet', async () => {
+  const profile = mkdtempSync(join(tmpdir(), 'casino-mania-guest-'))
+  const app = await _electron.launch({ executablePath: EXE, args: [`--user-data-dir=${profile}`] })
+  try {
+    const page = await app.firstWindow()
+    await controlShiftTicks(page)
+    await area(page, 'street').waitFor({ timeout: 20000 })
+    const exhausted = await page.evaluate((key) => {
+      const state = window.Lucky8Save.migrateV1({ balance: 99, duelBalance: 40000,
+        guestBalance: 32000, history: [{ id: 'slots', label: 'Leer', wager: 100, payout: 0 }] },
+      (id) => id === 'slots')
+      localStorage.setItem(key, JSON.stringify(state))
+      return state
+    }, KEY)
+    await page.reload()
+    await area(page, 'street').waitFor({ timeout: 20000 })
+    await walk(page, ['w'], 'Lucky8 betreten')
+    await page.keyboard.press('e')
+    await area(page, 'casino').waitFor()
+    await walk(page, ['w'], 'Lucky 7 spielen')
+    await page.keyboard.press('e')
+    const restart = page.locator('#restart-guest')
+    await restart.waitFor()
+    await page.evaluate((key) => {
+      const setItem = Storage.prototype.setItem
+      Storage.prototype.setItem = function (name, value) {
+        if (name === key && window.qaFailRestart) throw new DOMException('QA write failure', 'QuotaExceededError')
+        return setItem.call(this, name, value)
+      }
+      window.qaFailRestart = true
+    }, KEY)
+    await restart.click()
+    assert.match(await page.locator('#wallet-status').textContent(), /nicht gespeichert/)
+    assert.deepEqual(await saved(page), exhausted)
+    await page.evaluate(() => { window.qaFailRestart = false })
+    await restart.click()
+    await restart.waitFor({ state: 'hidden' })
+    assert.equal(await page.locator('#balance').textContent(), '10.000')
+    const funded = await saved(page)
+    assert.deepEqual(funded, { ...exhausted, balance: 1000000, revision: exhausted.revision + 1 })
+    assert.equal(await page.evaluate(() => window.CasinoManiaCity.open().restartGuest()), false)
+    await page.reload()
+    await area(page, 'street').waitFor({ timeout: 20000 })
+    assert.deepEqual(await saved(page), funded)
+
+    const owner = await page.evaluate((key) => {
+      const state = window.Lucky8Save.migrateV1({ balance: 0, tycoon: { owned: true } },
+        (id) => id === 'slots')
+      localStorage.setItem(key, JSON.stringify(state))
+      return state
+    }, KEY)
+    await page.reload()
+    await area(page, 'street').waitFor({ timeout: 20000 })
+    assert.equal(await page.evaluate(() => window.CasinoManiaCity.open().restartGuest()), false)
+    assert.deepEqual(await saved(page), owner)
+  } finally {
+    await app.close()
+  }
+})

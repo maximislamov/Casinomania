@@ -9,6 +9,7 @@
   const isGame = (id) => id === 'slots'
   const KEY = 'casino-mania.city.v2'
   const PREVIOUS_WALLET = 'phantos.wallet.v1'
+  const START_CHIPS = 1000000
   const storage = {
     getItem(key) {
       if (key === saves.V2_KEY) return localStorage.getItem(KEY)
@@ -26,7 +27,7 @@
 
   function open() {
     const loaded = saves.loadOrMigrate(storage, isGame)
-    let world = loaded.state ?? saves.migrateV1({ balance: 1000000 }, isGame)
+    let world = loaded.state ?? saves.migrateV1({ balance: START_CHIPS }, isGame)
     let revision = ['v2', 'migrated'].includes(loaded.status) ? world.revision : null
     const blocked = ['blocked', 'unavailable'].includes(loaded.status)
     const read = () => saves.toRuntime(world)
@@ -69,6 +70,13 @@
       if (result.error) return result.error
       return persist({ ...player, balance: result.balance, tycoon: result.state }) ? null : 'Die Aktion wurde nicht gespeichert.'
     }
+    function canRestartGuest() {
+      return !blocked && world.balance < 100 && !world.venues.length
+        && world.plots.every(({ venueId }) => venueId === null)
+    }
+    function restartGuest() {
+      return canRestartGuest() && persistWorld({ ...world, balance: START_CHIPS })
+    }
     function settle(wager, multiplier, label) {
       const player = read()
       if (!Number.isSafeInteger(wager) || wager <= 0 || wager > player.balance
@@ -80,7 +88,7 @@
       return persistWorld({ ...world, balance, history })
     }
     return {
-      blocked, read, dispatch, act, settle, shift,
+      blocked, read, dispatch, act, settle, shift, canRestartGuest, restartGuest,
       readWorld() {
         const offers = property.offers(world)
         return {
