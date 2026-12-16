@@ -93,8 +93,14 @@ async function addressChanges(browser) {
   await expectOwner(page, 'club-08')
   await changePlot(page, 'venue-example-2', true)
   await expectDoor(page)
+  assert.equal(await page.locator('[data-world-interact]').getAttribute('aria-disabled'), 'true')
+  assert.equal(await page.locator('.world-prompt strong').textContent(), 'Grundstück belegt')
   await page.keyboard.press('e')
-  await expectOwner(page, 'venue-example-2')
+  await expectDoor(page)
+  assert.equal(await page.locator('.world-panel[open]').count(), 0)
+  await changePlot(page, 'club-08', true)
+  await page.keyboard.press('e')
+  await expectOwner(page, 'club-08')
   await enterLucky7(page)
   await changePlot(page, null, false)
   await page.locator('nav [data-page="world"]').click()
@@ -104,6 +110,13 @@ async function addressChanges(browser) {
 
 async function oldHost(browser) {
   const page = await open(browser, { text: true })
+  await action(page, 'Privatcasino betreten').click()
+  await expectOwner(page, 'club-08')
+  await changePlot(page, 'venue-example-2', true)
+  assert.equal(await area(page, 'street').getAttribute('data-venue-id'), null)
+  assert.equal(await page.locator('.world-fallback').getByText('Grundstück belegt', { exact: true }).count(), 1)
+  assert.equal(await page.locator('[data-world-target="plot-08"]').count(), 0)
+  await changePlot(page, 'club-08', true)
   await page.evaluate(() => {
     const mount = window.Lucky8World.mount
     window.Lucky8World.mount = (root, { readWorld, dispatch, ...legacy }) => mount(root, legacy)
