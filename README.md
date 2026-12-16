@@ -1,8 +1,9 @@
 # Casinomania
 
-Ziel: ein begehbares 3D-Casino mit Spielgeld, in dem man vom Gast zum Betreiber
-und CEO des eigenen Casinos aufsteigt. Lucky8 3D ist der aktuell spielbare
-Browser-Prototyp und die Referenz fuer die weitere Entwicklung.
+Phantos ist das eigenstaendige PC-Aufbauspiel: vom Gast zum Betreiber eines
+3D-Casinos mit fiktiven Spielchips. Der separate [Windows-App-Einstieg](apps/phantos/README.md)
+ist in Arbeit. Lucky8 3D bleibt der spielbare Browser-Referenzprototyp; seine
+Minispiele werden gezielt uebernommen, nicht die Lucky8-App selbst.
 
 ## Spielen und testen
 
