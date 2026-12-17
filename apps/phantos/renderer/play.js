@@ -19,6 +19,7 @@
   const stations = [
     { id: 'slots', name: 'Lucky 7', type: 'Automat', mount: window.PhantosGames.lucky7.mount },
     { id: 'dice', name: 'Dice', type: 'Automat', mount: window.games.dice.mount },
+    { id: 'plinko', name: 'Plinko', type: 'Automat', mount: window.games.plinko.mount },
   ]
   const machines = Object.create(tycoon.MACHINES)
   for (const { id } of stations) {

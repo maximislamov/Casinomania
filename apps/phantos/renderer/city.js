@@ -6,7 +6,7 @@
   const property = window.Lucky8Property
   const operations = window.Lucky8Operations
   const shifts = window.Lucky8Shifts
-  const isGame = (id) => id === 'slots' || id === 'dice'
+  const isGame = (id) => id === 'slots' || id === 'dice' || id === 'plinko'
   const KEY = 'casino-mania.city.v2'
   const PREVIOUS_WALLET = 'phantos.wallet.v1'
   const START_CHIPS = 1000000
