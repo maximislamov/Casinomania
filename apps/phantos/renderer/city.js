@@ -1,0 +1,104 @@
+;(function () {
+  'use strict'
+
+  const tycoon = window.Lucky8Tycoon
+  const saves = window.Lucky8Save
+  const property = window.Lucky8Property
+  const operations = window.Lucky8Operations
+  const shifts = window.Lucky8Shifts
+  const isGame = (id) => id === 'slots' || id === 'dice' || id === 'plinko'
+  const KEY = 'casino-mania.city.v2'
+  const PREVIOUS_WALLET = 'phantos.wallet.v1'
+  const START_CHIPS = 1000000
+  const storage = {
+    getItem(key) {
+      if (key === saves.V2_KEY) return localStorage.getItem(KEY)
+      if (key !== 'lucky8.v1' || localStorage.getItem(PREVIOUS_WALLET) === null) return null
+      const old = window.PhantosWallet.open(localStorage).read()
+      if (!old) throw new Error('Unreadable previous Casino Mania demo save')
+      const { balance, lastRound } = old
+      return JSON.stringify({ balance, history: lastRound ? [{ id: 'slots', ...lastRound }] : [] })
+    },
+    setItem(key, value) {
+      if (key !== saves.V2_KEY) throw new Error('Unsupported save key')
+      localStorage.setItem(KEY, value)
+    },
+  }
+
+  function open() {
+    const loaded = saves.loadOrMigrate(storage, isGame)
+    let world = loaded.state ?? saves.migrateV1({ balance: START_CHIPS }, isGame)
+    let revision = ['v2', 'migrated'].includes(loaded.status) ? world.revision : null
+    const blocked = ['blocked', 'unavailable'].includes(loaded.status)
+    const read = () => saves.toRuntime(world)
+    function accept(next) {
+      if (!next) return false
+      world = next
+      revision = next.revision
+      return true
+    }
+    function persist(player, previous = world) {
+      return !blocked && accept(saves.saveRuntime(storage, previous, revision, player, isGame))
+    }
+    function persistWorld(next) {
+      return !blocked && accept(saves.saveWorld(storage, next, revision))
+    }
+    function shift(rng) {
+      if (blocked) return []
+      const next = shifts.step(world, rng)
+      return next.rounds.length && persistWorld(next.world) ? next.rounds : []
+    }
+    function dispatch(command) {
+      if (command?.type === 'collect') {
+        return operations.collect(world, command, persistWorld)
+      }
+      return property.dispatch(world, command, (next, receipt) =>
+        persist({ ...read(), ...next }, { ...world, buildReceipt: receipt }))
+    }
+    function act(action) {
+      if (action.type === 'place' && !isGame(action.machine)) return 'Dieser Automat ist hier noch nicht verfügbar.'
+      if (action.type === 'collect') {
+        const result = dispatch({
+          type: 'collect', commandId: Array.from(crypto.getRandomValues(new Uint32Array(4))).join('-'),
+          expectedRevision: world.revision, payload: { venueId: saves.LEGACY_VENUE },
+        })
+        if (result.ok) return null
+        return result.error === 'EMPTY_VAULT' ? 'Kein Guthaben im Tresor.' : 'Die Aktion wurde nicht gespeichert.'
+      }
+      const player = read()
+      const result = tycoon.transact(player.tycoon, player.balance, action)
+      if (result.error) return result.error
+      return persist({ ...player, balance: result.balance, tycoon: result.state }) ? null : 'Die Aktion wurde nicht gespeichert.'
+    }
+    function canRestartGuest() {
+      return !blocked && world.balance < 100 && !world.venues.length
+        && world.plots.every(({ venueId }) => venueId === null)
+    }
+    function restartGuest() {
+      return canRestartGuest() && persistWorld({ ...world, balance: START_CHIPS })
+    }
+    function settle(id, wager, multiplier, label) {
+      const player = read()
+      if (!isGame(id) || !Number.isSafeInteger(wager) || wager <= 0 || wager > player.balance
+        || !Number.isFinite(multiplier) || multiplier < 0 || typeof label !== 'string') return false
+      const payout = Math.round(wager * multiplier)
+      const balance = player.balance - wager + payout
+      if (!Number.isSafeInteger(payout) || !Number.isSafeInteger(balance)) return false
+      const history = [{ id, wager, payout, label }, ...player.history].slice(0, 50)
+      return persistWorld({ ...world, balance, history })
+    }
+    return {
+      blocked, read, dispatch, act, settle, shift, canRestartGuest, restartGuest,
+      readWorld() {
+        const offers = property.offers(world)
+        return {
+          ...saves.readWorld(world),
+          offers: blocked ? offers.map((offer) => offer.reason === 'PLOT_OCCUPIED' ? offer
+            : { ...offer, enabled: false, reason: 'SAVE_BLOCKED' }) : offers,
+        }
+      },
+    }
+  }
+
+  window.CasinoManiaCity = Object.freeze({ open })
+})()
