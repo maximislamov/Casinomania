@@ -6,7 +6,7 @@
   const property = window.Lucky8Property
   const operations = window.Lucky8Operations
   const shifts = window.Lucky8Shifts
-  const isGame = (id) => id === 'slots' || id === 'dice' || id === 'plinko'
+  const isGame = (id) => id === 'slots' || id === 'dice' || id === 'plinko' || id === 'roulette'
   const KEY = 'casino-mania.city.v2'
   const PREVIOUS_WALLET = 'phantos.wallet.v1'
   const START_CHIPS = 1000000
@@ -56,7 +56,9 @@
         persist({ ...read(), ...next }, { ...world, buildReceipt: receipt }))
     }
     function act(action) {
-      if (action.type === 'place' && !isGame(action.machine)) return 'Dieser Automat ist hier noch nicht verfügbar.'
+      if (action.type === 'place' && (!isGame(action.machine) || !Object.hasOwn(tycoon.MACHINES, action.machine))) {
+        return 'Dieser Automat ist hier noch nicht verfügbar.'
+      }
       if (action.type === 'collect') {
         const result = dispatch({
           type: 'collect', commandId: Array.from(crypto.getRandomValues(new Uint32Array(4))).join('-'),

@@ -80,10 +80,10 @@ test('Casino Mania funds Club 08 by playing in Lucky8, then plays and persists a
     await page.keyboard.press('Escape')
     await page.locator('.world-panel').waitFor({ state: 'hidden' })
     await walk(page, ['w'], 'Lucky8 betreten')
-    assert.equal(await page.locator('.world-prompt-copy p').textContent(), '3 Spiele mit Spielchips')
+    assert.equal(await page.locator('.world-prompt-copy p').textContent(), '4 Spiele mit Spielchips')
     await page.keyboard.press('e')
     await area(page, 'casino').waitFor()
-    assert.equal(await page.locator('.world-guide').textContent(), 'Lucky 7 · Dice · Plinko')
+    assert.equal(await page.locator('.world-guide').textContent(), 'Lucky 7 · Dice · Plinko · Roulette')
     await walk(page, ['w'], 'Lucky 7 spielen')
     await page.keyboard.press('e')
     await page.locator('.lucky7-spin').waitFor()
@@ -496,10 +496,10 @@ test('Casino Mania plays Dice at the public station and on a Club 08 machine', a
 
     // Public Dice station inside the 3D Lucky8 hall.
     await walk(page, ['w'], 'Lucky8 betreten')
-    assert.equal(await page.locator('.world-prompt-copy p').textContent(), '3 Spiele mit Spielchips')
+    assert.equal(await page.locator('.world-prompt-copy p').textContent(), '4 Spiele mit Spielchips')
     await page.keyboard.press('e')
     await area(page, 'casino').waitFor()
-    assert.equal(await page.locator('.world-guide').textContent(), 'Lucky 7 · Dice · Plinko')
+    assert.equal(await page.locator('.world-guide').textContent(), 'Lucky 7 · Dice · Plinko · Roulette')
     await walk(page, ['d', 'w'], 'Dice spielen')
     await page.keyboard.press('e')
     await page.locator('.bounce-dice').waitFor()
@@ -733,6 +733,140 @@ test('Casino Mania plays public Plinko and unlocks the Club 08 machine at Direct
     await page.locator('#return').click()
     await area(page, 'owner', 'text').waitFor()
     assert.equal(await area(page, 'owner', 'text').getAttribute('data-venue-id'), 'club-08')
+  } finally {
+    await app.close()
+  }
+
+  assert.deepEqual(remote, [])
+  assert.deepEqual(errors, [])
+})
+
+test('Casino Mania plays European Roulette at the public table without a Club 08 machine', async () => {
+  const profile = mkdtempSync(join(tmpdir(), 'casino-mania-roulette-'))
+  const remote = []
+  const errors = []
+  const app = await _electron.launch({ executablePath: EXE, args: [`--user-data-dir=${profile}`] })
+  try {
+    const page = await app.firstWindow()
+    watch(page, remote, errors)
+    // Init-script overrides survive every reload: deterministic RNG for the
+    // wheel outcome and a save gate that fails only the city key on demand.
+    await page.addInitScript((key) => {
+      const original = Crypto.prototype.getRandomValues
+      Crypto.prototype.getRandomValues = function (array) {
+        if (array instanceof Uint32Array && array.length === 1) {
+          array[0] = window.qaRouletteRng ?? 0
+          return array
+        }
+        return original.call(this, array)
+      }
+      const setItem = Storage.prototype.setItem
+      Storage.prototype.setItem = function (name, value) {
+        if (name === key && window.qaFailSave) {
+          throw new DOMException('QA write failure', 'QuotaExceededError')
+        }
+        return setItem.call(this, name, value)
+      }
+    }, KEY)
+    await controlShiftTicks(page)
+    await area(page, 'street').waitFor({ timeout: 20000 })
+
+    const seeded = await page.evaluate((key) => {
+      const state = window.Lucky8Save.migrateV1({ balance: 1000000, duelBalance: 40000,
+        guestBalance: 32000, history: [{ id: 'slots', wager: 100, payout: 0, label: 'qa' }] },
+      (id) => id === 'slots')
+      localStorage.setItem(key, JSON.stringify(state))
+      return state
+    }, KEY)
+    await page.reload()
+    await area(page, 'street').waitFor({ timeout: 20000 })
+    assert.deepEqual(await saved(page), seeded)
+
+    // Public European Roulette table inside the real 3D Lucky8 hall.
+    await walk(page, ['w'], 'Lucky8 betreten')
+    await page.keyboard.press('e')
+    await area(page, 'casino').waitFor()
+    assert.equal(await page.locator('.world-guide').textContent(), 'Lucky 7 · Dice · Plinko · Roulette')
+    await walk(page, ['a', 'w'], 'Roulette spielen')
+    await page.keyboard.press('e')
+    await page.locator('.spin-roulette').waitFor()
+    assert.equal(await page.locator('#station-name').textContent(), 'Roulette')
+    assert.equal(await page.locator('.spin-wheel-canvas').getAttribute('aria-label'), 'Europäisches Roulette-Rad')
+    assert.equal(await page.locator('.spin-number-select').isEnabled(), true)
+    assert.equal(await page.locator('.spin-spin-button').isEnabled(), true)
+
+    // Failed write on the default Rot bet: explained, controls live, save untouched.
+    await page.evaluate(() => { window.qaFailSave = true })
+    await page.locator('.spin-spin-button').click()
+    await page.waitForFunction(
+      () => document.getElementById('wallet-status').textContent.includes('nicht gespeichert'))
+    assert.equal(await page.locator('.spin-spin-button').isEnabled(), true)
+    assert.equal(await page.locator('#return').isEnabled(), true)
+    assert.deepEqual(await saved(page), seeded)
+
+    // Straight-up zero with RNG 0: 36x on a 100-chip stake, persisted before the
+    // wheel animation ends; the reload lands mid-spin with the save already durable.
+    await page.locator('.spin-number-select').selectOption('0')
+    await page.evaluate(() => { window.qaFailSave = false })
+    const { won, inFlight } = await page.locator('.spin-spin-button').evaluate((button, key) => {
+      button.click()
+      return {
+        won: JSON.parse(localStorage.getItem(key)),
+        inFlight: button.disabled && document.getElementById('return').disabled,
+      }
+    }, KEY)
+    assert.equal(inFlight, true)
+    assert.equal(won.balance, seeded.balance - 10000 + 360000)
+    assert.equal(won.revision, seeded.revision + 1)
+    assert.deepEqual(won.history[0], { id: 'roulette', wager: 10000, payout: 360000, label: '0 Grün' })
+    assert.deepEqual(won.history[1], seeded.history[0])
+    assert.equal(won.duelBalance, seeded.duelBalance)
+    assert.equal(won.guestBalance, seeded.guestBalance)
+    await page.reload()
+    await area(page, 'street').waitFor({ timeout: 20000 })
+    assert.deepEqual(await saved(page), won)
+
+    // Avatar sampling for the final return check, installed after this reload.
+    await page.evaluate(() => {
+      const update = THREE.Scene.prototype.updateMatrixWorld
+      THREE.Scene.prototype.updateMatrixWorld = function (...args) {
+        const avatar = this.children.find((child) => child.isGroup)
+        if (avatar) window.qaAvatar = [avatar.position.x, avatar.position.z]
+        return update.apply(this, args)
+      }
+    })
+
+    // Back into the hall for an even-money bet that loses to the zero.
+    await walk(page, ['w'], 'Lucky8 betreten')
+    await page.keyboard.press('e')
+    await area(page, 'casino').waitFor()
+    await walk(page, ['a', 'w'], 'Roulette spielen')
+    const beforeLoss = await page.evaluate(() => window.qaAvatar)
+    await page.keyboard.press('e')
+    await page.locator('.spin-roulette').waitFor()
+    await page.locator('button[data-spin-value="even"]').click()
+    await page.locator('.spin-spin-button').click()
+    await page.waitForFunction(
+      () => document.querySelector('.spin-spin-button').textContent === 'Drehen',
+      null, { timeout: 15000 })
+    assert.equal(await page.locator('.spin-result-badge').textContent(), '0 Grün')
+    const lost = await saved(page)
+    assert.equal(lost.balance, won.balance - 10000)
+    assert.equal(lost.revision, won.revision + 1)
+    assert.deepEqual(lost.history[0], { id: 'roulette', wager: 10000, payout: 0, label: '0 Grün' })
+    assert.deepEqual(lost.history[1], won.history[0])
+    assert.equal(lost.history[2].id, 'slots')
+    assert.equal(lost.duelBalance, won.duelBalance)
+    assert.equal(lost.guestBalance, won.guestBalance)
+    assert.equal(await page.locator('#return').isEnabled(), true)
+    await page.locator('#return').click()
+    await area(page, 'casino').waitFor()
+    await page.waitForFunction(([x, z]) => {
+      const avatar = window.qaAvatar
+      return avatar && Math.abs(avatar[0] - x) < 1e-6 && Math.abs(avatar[1] - z) < 1e-6
+    }, beforeLoss)
+    assert.deepEqual(await page.evaluate(() => window.qaAvatar), beforeLoss)
+    assert.equal(await page.locator('.spin-roulette').count(), 0)
   } finally {
     await app.close()
   }

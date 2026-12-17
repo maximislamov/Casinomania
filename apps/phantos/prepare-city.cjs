@@ -9,6 +9,7 @@ const files = [
   'vendor/three.min.js', 'assets/three-license.txt', 'tycoon.js',
   'domain/save.js', 'domain/property.js', 'domain/operations.js', 'domain/shifts.js',
   'world.js', 'world.css', 'games/bounce.js', 'games/bounce.css',
+  'games/spin.js', 'games/spin.css',
 ]
 for (const file of files) {
   const destination = join(target, file)

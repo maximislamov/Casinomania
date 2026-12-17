@@ -20,9 +20,11 @@
     { id: 'slots', name: 'Lucky 7', type: 'Automat', mount: window.PhantosGames.lucky7.mount },
     { id: 'dice', name: 'Dice', type: 'Automat', mount: window.games.dice.mount },
     { id: 'plinko', name: 'Plinko', type: 'Automat', mount: window.games.plinko.mount },
+    { id: 'roulette', name: 'Roulette', type: 'Tisch', mount: window.games.roulette.mount },
   ]
   const machines = Object.create(tycoon.MACHINES)
   for (const { id } of stations) {
+    if (!Object.hasOwn(tycoon.MACHINES, id)) continue
     Object.defineProperty(machines, id, { value: tycoon.MACHINES[id], enumerable: true })
   }
   const playableTycoon = { ...tycoon, MACHINES: machines }
