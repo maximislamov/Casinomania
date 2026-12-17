@@ -573,9 +573,10 @@ document.addEventListener('click', (e) => {
   } else if (data.slide !== undefined) showSlide(Number(data.slide))
   else if (data.heart) {
     const id = data.heart
-    if (state.favorites.includes(id)) state.favorites = state.favorites.filter((item) => item !== id)
-    else state.favorites.push(id)
-    save()
+    const favorites = state.favorites.includes(id)
+      ? state.favorites.filter((item) => item !== id)
+      : [...state.favorites, id]
+    if (!save({ ...state, favorites })) return
     sound('pop')
     if (page === 'favorites') renderGrid()
     else button.setAttribute('aria-pressed', state.favorites.includes(id))
@@ -590,9 +591,8 @@ modal.addEventListener('click', (e) => {
     modal.close()
 })
 $('#sound').onclick = () => {
-  state.sound = !state.sound
+  if (!save({ ...state, sound: !state.sound })) return
   syncSound()
-  save()
   sound('pop')
 }
 $('#profile').onclick = () =>
