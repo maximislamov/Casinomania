@@ -626,7 +626,7 @@
       }, 950);
     }
 
-    function endRound(win, payout) {
+    function endRound(win, payout, label) {
       if (settled) return;
       settled = true;
       playing = false;
@@ -645,18 +645,21 @@
       rollButton.textContent = 'Nochmal würfeln';
       makeExplosion(win);
       playSound(api, win ? 'pop' : 'flip');
-      api.finish(win ? payout : 0, win ? 'Dice unter ' + target + ': ' + fmtMult(payout) : 'Dice verloren bei ' + finalRoll);
+      api.finish(win ? payout : 0, label);
     }
 
     function roll() {
       if (playing) return;
       var wager = api.start();
       if (!wager) return;
+      var rolled = 1 + Math.floor(random(api) * 100);
+      var win = rolled < target;
+      var payout = payoutFor(target);
+      var label = win ? 'Dice unter ' + target + ': ' + fmtMult(payout) : 'Dice verloren bei ' + rolled;
+      if (api.commit && !api.commit(win ? payout : 0, label)) return;
+      finalRoll = rolled;
       playing = true;
       settled = false;
-      finalRoll = 1 + Math.floor(random(api) * 100);
-      var win = finalRoll < target;
-      var payout = payoutFor(target);
       slider.disabled = true;
       rollButton.disabled = true;
       rollButton.textContent = 'Würfelt…';
@@ -676,7 +679,7 @@
       }, 58);
       spinTimer = window.setTimeout(function () {
         spinTimer = 0;
-        endRound(win, payout);
+        endRound(win, payout, label);
       }, 1360);
     }
 

@@ -1355,8 +1355,9 @@
       if (position.area === 'owner') section.dataset.venueId = position.venueId
       else delete section.dataset.venueId
       title.textContent = AREAS[position.area].name
-      guide.textContent = position.area === 'casino' && games.length === 1
-        ? `${games[0].name} am Automaten` : AREAS[position.area].guide
+      guide.textContent = position.area !== 'casino' || games.length === Object.keys(STATIONS).length
+        ? AREAS[position.area].guide : games.length === 1 ? `${games[0].name} am Automaten`
+        : games.map(({ name }) => name).join(' · ')
       stageCode.textContent = AREAS[position.area].code
       stageMode.textContent = position.area === 'street' ? 'AUSSEN' : position.area === 'casino' ? 'SPIELHALLE' : 'PRIVAT'
       clearInput()

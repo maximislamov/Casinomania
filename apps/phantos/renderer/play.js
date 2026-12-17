@@ -16,56 +16,67 @@
     byId('station-controls').disabled = true
   }
   const tycoon = window.Lucky8Tycoon
+  const stations = [
+    { id: 'slots', name: 'Lucky 7', type: 'Automat', mount: window.PhantosGames.lucky7.mount },
+    { id: 'dice', name: 'Dice', type: 'Automat', mount: window.games.dice.mount },
+  ]
   const machines = Object.create(tycoon.MACHINES)
-  Object.defineProperty(machines, 'slots', { value: tycoon.MACHINES.slots, enumerable: true })
+  for (const { id } of stations) {
+    Object.defineProperty(machines, id, { value: tycoon.MACHINES[id], enumerable: true })
+  }
   const playableTycoon = { ...tycoon, MACHINES: machines }
   const number = new Intl.NumberFormat('de-DE', { maximumFractionDigits: 2 })
   const format = (n) => number.format(n / 100)
-  let wager = 0
+  let stationId
   let worldView
   let disposeGame
 
-  function render() {
+  function render(id) {
     const { balance, history } = city.read()
     byId('balance').textContent = format(balance)
     restartGuest.hidden = !city.canRestartGuest()
-    const last = history.find(({ id }) => id === 'slots')
+    const last = history.find((entry) => entry.id === id)
     byId('last-round').textContent = last ? `Letzte Runde: ${last.label}. Einsatz ${format(last.wager)}, Auszahlung ${format(last.payout)}.` : ''
   }
 
   const random = () => crypto.getRandomValues(new Uint32Array(1))[0] / 4294967296
-  const table = {
-    random,
-    start() {
-      if (city.blocked) return false
-      const chips = input.valueAsNumber
-      if (!Number.isInteger(chips) || chips < 1 || chips > 10000) {
-        status.textContent = 'Wähle einen ganzen Einsatz von 1 bis 10.000 Chips.'
-        return false
-      }
-      wager = chips * 100
-      if (wager > city.read().balance) {
-        status.textContent = 'Nicht genug Spielchips.'
-        return false
-      }
-      status.textContent = ''
-      return true
-    },
-    commit(multiplier, label) {
-      if (!city.settle(wager, multiplier, label)) {
-        status.textContent = 'Die Runde wurde nicht gespeichert. Es wurden keine Chips gebucht.'
-        return false
-      }
-      input.disabled = true
-      goBack.disabled = true
-      restartGuest.hidden = true
-      return true
-    },
-    finish() {
-      render()
-      input.disabled = false
-      goBack.disabled = false
-    },
+
+  function tableFor(id) {
+    let wager = 0
+    return {
+      random,
+      start() {
+        if (city.blocked) return false
+        const chips = input.valueAsNumber
+        if (!Number.isInteger(chips) || chips < 1 || chips > 10000) {
+          status.textContent = 'Wähle einen ganzen Einsatz von 1 bis 10.000 Chips.'
+          return false
+        }
+        wager = chips * 100
+        if (wager > city.read().balance) {
+          status.textContent = 'Nicht genug Spielchips.'
+          return false
+        }
+        status.textContent = ''
+        return wager
+      },
+      commit(multiplier, label) {
+        if (!city.settle(id, wager, multiplier, label)) {
+          status.textContent = 'Die Runde wurde nicht gespeichert. Es wurden keine Chips gebucht.'
+          return false
+        }
+        wager = 0
+        input.disabled = true
+        goBack.disabled = true
+        restartGuest.hidden = true
+        return true
+      },
+      finish() {
+        render(id)
+        input.disabled = false
+        goBack.disabled = false
+      },
+    }
   }
 
   function showCity() {
@@ -75,20 +86,23 @@
     byId('city').hidden = false
     worldView = window.Lucky8World.mount(byId('city-world'), {
       ...city, format, tycoon: playableTycoon,
-      games: [{ id: 'slots', name: 'Lucky 7', type: 'Automat' }],
+      games: stations,
       play: showGame,
     })
   }
 
   function showGame(id) {
-    if (id !== 'slots') return
+    const station = stations.find((item) => item.id === id)
+    if (!station) return
     worldView?.dispose()
     worldView = undefined
     byId('city').hidden = true
     byId('game').hidden = false
     status.textContent = city.blocked ? unavailable : ''
-    render()
-    disposeGame = window.PhantosGames.lucky7.mount(byId('board'), table)
+    stationId = station.id
+    byId('station-name').textContent = station.name
+    render(id)
+    disposeGame = station.mount(byId('board'), tableFor(id))
     goBack.focus()
   }
 
@@ -97,7 +111,7 @@
       status.textContent = 'Der Neuanlauf wurde nicht gespeichert. Bitte versuche es erneut.'
       return
     }
-    render()
+    render(stationId)
     status.textContent = '10.000 Chips Startkapital.'
     input.focus()
   })

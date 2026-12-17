@@ -80,10 +80,10 @@ test('Casino Mania funds Club 08 by playing in Lucky8, then plays and persists a
     await page.keyboard.press('Escape')
     await page.locator('.world-panel').waitFor({ state: 'hidden' })
     await walk(page, ['w'], 'Lucky8 betreten')
-    assert.equal(await page.locator('.world-prompt-copy p').textContent(), 'Lucky 7 mit Spielchips')
+    assert.equal(await page.locator('.world-prompt-copy p').textContent(), '2 Spiele mit Spielchips')
     await page.keyboard.press('e')
     await area(page, 'casino').waitFor()
-    assert.equal(await page.locator('.world-guide').textContent(), 'Lucky 7 am Automaten')
+    assert.equal(await page.locator('.world-guide').textContent(), 'Lucky 7 · Dice')
     await walk(page, ['w'], 'Lucky 7 spielen')
     await page.keyboard.press('e')
     await page.locator('.lucky7-spin').waitFor()
@@ -150,12 +150,11 @@ test('Casino Mania funds Club 08 by playing in Lucky8, then plays and persists a
     assert.equal(state.plots.find(({ id }) => id === 'plot-08').venueId, 'club-08')
     assert.equal(state.venues.find(({ id }) => id === 'club-08').slots[0], 'slots')
 
-    // Enter the 3D Club 08. Casino Mania wires only Lucky 7: the host rejects
-    // other machine purchases and the pad menu enumerates only the slots game.
+    // Enter Club 08. Only games with a playable station can be purchased.
     await page.keyboard.press('e')
     await area(page, 'owner').waitFor()
     const denied = await page.evaluate(() =>
-      window.CasinoManiaCity.open().act({ type: 'place', machine: 'dice', index: 1 }))
+      window.CasinoManiaCity.open().act({ type: 'place', machine: 'plinko', index: 1 }))
     assert.equal(denied, 'Dieser Automat ist hier noch nicht verfügbar.')
     const pads = await page.evaluate(() => {
       const view = window.CasinoManiaCity.open().read()
@@ -168,9 +167,9 @@ test('Casino Mania funds Club 08 by playing in Lucky8, then plays and persists a
     await page.locator('.world-panel .world-offers').waitFor()
     const offers = await page.locator('.world-panel [data-world-machine]').evaluateAll(
       (buttons) => buttons.map((button) => ({ id: button.dataset.worldMachine, text: button.textContent })))
-    assert.deepEqual(offers.map(({ id }) => id), ['slots'])
+    assert.deepEqual(offers.map(({ id }) => id), ['slots', 'dice'])
     assert.match(offers[0].text, /Lucky 7/)
-    assert.doesNotMatch(offers[0].text, /Dice|Plinko/)
+    assert.match(offers[1].text, /Dice/)
     await page.keyboard.press('Escape')
     await page.locator('.world-panel').waitFor({ state: 'hidden' })
 
@@ -451,4 +450,139 @@ test('Casino Mania restores starting chips only for a guest with an exhausted wa
   } finally {
     await app.close()
   }
+})
+
+test('Casino Mania plays Dice at the public station and on a Club 08 machine', async () => {
+  const profile = mkdtempSync(join(tmpdir(), 'casino-mania-dice-'))
+  const remote = []
+  const errors = []
+  const app = await _electron.launch({ executablePath: EXE, args: [`--user-data-dir=${profile}`] })
+  try {
+    const page = await app.firstWindow()
+    watch(page, remote, errors)
+    // Init-script overrides survive every reload: deterministic single-value RNG
+    // for Dice rolls and a save gate that fails only the city key on demand.
+    await page.addInitScript((key) => {
+      const original = Crypto.prototype.getRandomValues
+      Crypto.prototype.getRandomValues = function (array) {
+        if (array instanceof Uint32Array && array.length === 1) {
+          array[0] = window.qaDiceRng ?? 0
+          return array
+        }
+        return original.call(this, array)
+      }
+      const setItem = Storage.prototype.setItem
+      Storage.prototype.setItem = function (name, value) {
+        if (name === key && window.qaFailSave) {
+          throw new DOMException('QA write failure', 'QuotaExceededError')
+        }
+        return setItem.call(this, name, value)
+      }
+    }, KEY)
+    await controlShiftTicks(page)
+    await area(page, 'street').waitFor({ timeout: 20000 })
+
+    const seeded = await page.evaluate((key) => {
+      const state = window.Lucky8Save.migrateV1({ balance: 2000000, duelBalance: 40000,
+        guestBalance: 32000 }, (id) => id === 'slots' || id === 'dice')
+      localStorage.setItem(key, JSON.stringify(state))
+      return state
+    }, KEY)
+    await page.reload()
+    await area(page, 'street').waitFor({ timeout: 20000 })
+
+    // Public Dice station inside the 3D Lucky8 hall.
+    await walk(page, ['w'], 'Lucky8 betreten')
+    assert.equal(await page.locator('.world-prompt-copy p').textContent(), '2 Spiele mit Spielchips')
+    await page.keyboard.press('e')
+    await area(page, 'casino').waitFor()
+    assert.equal(await page.locator('.world-guide').textContent(), 'Lucky 7 · Dice')
+    await walk(page, ['d', 'w'], 'Dice spielen')
+    await page.keyboard.press('e')
+    await page.locator('.bounce-dice').waitFor()
+    assert.equal(await page.locator('.bounce-dice').getAttribute('aria-label'), 'Dice')
+    assert.equal(await page.locator('#station-name').textContent(), 'Dice')
+    assert.equal(await page.locator('.bounce-readout-target .bounce-readout-value').textContent(), '< 50')
+    assert.equal(await page.locator('.bounce-readout .bounce-readout-value').nth(2).textContent(), 'x1,98')
+
+    // A failed save explains itself and never starts the roll animation.
+    await page.evaluate(() => { window.qaFailSave = true })
+    await page.locator('.bounce-roll-button').click()
+    await page.waitForFunction(
+      () => document.getElementById('wallet-status').textContent.includes('nicht gespeichert'))
+    assert.equal(await page.locator('.bounce-roll-button').isEnabled(), true)
+    assert.deepEqual(await saved(page), seeded)
+
+    // Retry with roll 1 at target 50: exact 1.9796x payout on a 100-chip stake.
+    // The click, durable save and in-flight controls are captured synchronously,
+    // then the page reloads while the roll animation is still running.
+    await page.evaluate(() => { window.qaFailSave = false })
+    const { won, inFlight } = await page.locator('.bounce-roll-button').evaluate((button, key) => {
+      button.click()
+      return {
+        won: JSON.parse(localStorage.getItem(key)),
+        inFlight: button.disabled && document.getElementById('return').disabled,
+      }
+    }, KEY)
+    assert.equal(inFlight, true)
+    assert.equal(won.balance, seeded.balance - 10000 + 19796)
+    assert.equal(won.revision, seeded.revision + 1)
+    assert.deepEqual(won.history[0], { id: 'dice', wager: 10000, payout: 19796, label: 'Dice unter 50: x1,98' })
+    assert.equal(won.duelBalance, seeded.duelBalance)
+    assert.equal(won.guestBalance, seeded.guestBalance)
+    await page.reload()
+    await area(page, 'street').waitFor({ timeout: 20000 })
+    assert.deepEqual(await saved(page), won)
+
+    // Build Club 08 for exactly 15,000 chips, then install Dice on Stellplatz 2.
+    await walk(page, ['s'], 'Bauangebot ansehen')
+    await page.keyboard.press('e')
+    await buildButton(page).click()
+    await action(page, 'Privatcasino betreten').waitFor()
+    await page.keyboard.press('e')
+    await area(page, 'owner').waitFor()
+    await walk(page, ['d', 'w'], 'Stellplatz 2 bebauen')
+    await page.keyboard.press('e')
+    await page.locator('.world-panel .world-offers').waitFor()
+    const offers = await page.locator('.world-panel [data-world-machine]').evaluateAll(
+      (buttons) => buttons.map((button) => ({ id: button.dataset.worldMachine, text: button.textContent })))
+    assert.deepEqual(offers.map(({ id }) => id), ['slots', 'dice'])
+    assert.match(offers[1].text, /Dice/)
+    const built = await saved(page)
+    assert.equal(built.balance, won.balance - 1500000)
+    await page.locator('[data-world-machine="dice"]').click()
+    await action(page, 'Dice bauen · 3.300 Chips').click()
+    const bought = await saved(page)
+    assert.equal(bought.revision, built.revision + 1)
+    assert.equal(bought.balance, built.balance - 330000)
+    const club = bought.venues.find(({ id }) => id === 'club-08')
+    assert.equal(club.slots[0], 'slots')
+    assert.equal(club.slots[1], 'dice')
+
+    // The installed Dice machine reuses the same host and shows Dice history.
+    await walk(page, ['d', 'w'], 'Dice spielen')
+    await page.keyboard.press('e')
+    await page.locator('.bounce-dice').waitFor()
+    assert.equal(await page.locator('#station-name').textContent(), 'Dice')
+    assert.match(await page.locator('#last-round').textContent(), /Dice unter 50: x1,98/)
+
+    // Strict boundary loss: roll 50 against target 50 pays nothing and is recorded.
+    await page.evaluate(() => { window.qaDiceRng = Math.ceil(0.49 * 4294967296) })
+    await page.locator('.bounce-roll-button').click()
+    await page.waitForFunction(
+      () => document.querySelector('.bounce-roll-button').textContent === 'Nochmal würfeln',
+      null, { timeout: 10000 })
+    const lost = await saved(page)
+    assert.equal(lost.balance, bought.balance - 10000)
+    assert.deepEqual(lost.history[0], { id: 'dice', wager: 10000, payout: 0, label: 'Dice verloren bei 50' })
+    assert.equal(await page.locator('#return').isEnabled(), true)
+    await page.locator('#return').click()
+    await area(page, 'owner').waitFor()
+    assert.equal(await area(page, 'owner').getAttribute('data-venue-id'), 'club-08')
+  } finally {
+    await app.close()
+  }
+
+  assert.deepEqual(remote, [])
+  assert.deepEqual(errors, [])
 })

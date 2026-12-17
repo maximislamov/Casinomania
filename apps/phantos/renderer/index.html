@@ -6,6 +6,7 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; base-uri 'none'; form-action 'none'">
   <link rel="stylesheet" href="style.css">
   <link rel="stylesheet" href="games/lucky7.css">
+  <link rel="stylesheet" href="shared/games/bounce.css">
   <link rel="stylesheet" href="shared/world.css">
   <title>Casino Mania</title>
 </head>
@@ -17,7 +18,7 @@
   <main id="game" class="game-room" hidden>
     <p class="eyebrow">001 / PC-EINZELSPIEL</p>
     <h1>Casino Mania</h1>
-    <p class="tagline">Lucky 7</p>
+    <p class="tagline" id="station-name"></p>
     <button id="return" data-page="world" type="button">Zur&uuml;ck zur Stadt</button>
     <div class="game-toolbar">
       <p>Deine Spielchips: <output id="balance" aria-live="polite"></output></p>
@@ -38,6 +39,7 @@
   <script src="wallet.js"></script>
   <script src="city.js"></script>
   <script src="games/lucky7.js"></script>
+  <script src="shared/games/bounce.js"></script>
   <script src="play.js"></script>
 </body>
 </html>

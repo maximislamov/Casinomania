@@ -6,7 +6,7 @@
   const property = window.Lucky8Property
   const operations = window.Lucky8Operations
   const shifts = window.Lucky8Shifts
-  const isGame = (id) => id === 'slots'
+  const isGame = (id) => id === 'slots' || id === 'dice'
   const KEY = 'casino-mania.city.v2'
   const PREVIOUS_WALLET = 'phantos.wallet.v1'
   const START_CHIPS = 1000000
@@ -77,14 +77,14 @@
     function restartGuest() {
       return canRestartGuest() && persistWorld({ ...world, balance: START_CHIPS })
     }
-    function settle(wager, multiplier, label) {
+    function settle(id, wager, multiplier, label) {
       const player = read()
-      if (!Number.isSafeInteger(wager) || wager <= 0 || wager > player.balance
+      if (!isGame(id) || !Number.isSafeInteger(wager) || wager <= 0 || wager > player.balance
         || !Number.isFinite(multiplier) || multiplier < 0 || typeof label !== 'string') return false
       const payout = Math.round(wager * multiplier)
       const balance = player.balance - wager + payout
       if (!Number.isSafeInteger(payout) || !Number.isSafeInteger(balance)) return false
-      const history = [{ id: 'slots', wager, payout, label }, ...player.history].slice(0, 50)
+      const history = [{ id, wager, payout, label }, ...player.history].slice(0, 50)
       return persistWorld({ ...world, balance, history })
     }
     return {
