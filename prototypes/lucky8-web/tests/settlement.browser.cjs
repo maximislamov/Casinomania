@@ -88,3 +88,43 @@ for (const id of ['slots', 'coin']) {
     }
   })
 }
+
+for (const mode of ['corrupt', 'unreadable']) {
+  test(`offline play cannot create a fresh save over a ${mode} legacy save`, async () => {
+    const browser = await chromium.launch({ channel: 'chrome', chromiumSandbox: true })
+    try {
+      const context = await browser.newContext({ offline: true, serviceWorkers: 'block' })
+      const page = await context.newPage()
+      const errors = []
+      page.on('pageerror', (error) => errors.push(error.message))
+      const raw = mode === 'corrupt' ? '{' : '{"balance":432100}'
+      await page.addInitScript(({ mode, raw }) => {
+        localStorage.setItem('lucky8.v1', raw)
+        const getItem = Storage.prototype.getItem
+        window.legacyBytes = () => getItem.call(localStorage, 'lucky8.v1')
+        if (mode === 'unreadable') {
+          Storage.prototype.getItem = function (key) {
+            if (key === 'lucky8.v1') throw new DOMException('test read failure', 'SecurityError')
+            return getItem.call(this, key)
+          }
+        }
+      }, { mode, raw })
+      await page.goto(url)
+      const warning = page.locator('#save-warning')
+      const warningAtBoot = await warning.isVisible()
+      const wager = await page.evaluate(() => {
+        window.games.slots = { mount(_root, api) { window.roundApi = api } }
+        navigate('slots')
+        return window.roundApi.start()
+      })
+      assert.equal(wager, 0)
+      assert.equal(warningAtBoot, true)
+      assert.equal(await warning.isVisible(), true)
+      assert.equal(await saved(page), null)
+      assert.equal(await page.evaluate(() => window.legacyBytes()), raw)
+      assert.deepEqual(errors, [])
+    } finally {
+      await browser.close()
+    }
+  })
+}

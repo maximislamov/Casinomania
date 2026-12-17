@@ -67,9 +67,25 @@ test('a failed write leaves v1 intact and permits a retry', () => {
   assert.equal(loadOrMigrate(disk, isGame).status, 'migrated')
 })
 
-test('corrupt legacy data does not create a v2 save', () => {
-  const disk = storage({ balance: -1 })
-  assert.equal(loadOrMigrate(disk, isGame).status, 'empty')
+test('corrupt legacy data blocks loading instead of starting a fresh game', () => {
+  for (const raw of ['{', '{"balance":-1}']) {
+    const disk = storage(undefined)
+    disk.setItem(v1Key, raw)
+    disk.writes.length = 0
+    const result = loadOrMigrate(disk, isGame)
+    assert.equal(result.status, 'blocked')
+    assert.equal(result.state, null)
+    assert.equal(disk.getItem(v1Key), raw)
+    assert.equal(disk.getItem(v2Key), null)
+    assert.deepEqual(disk.writes, [])
+  }
+})
+
+test('no legacy or v2 save is an empty profile', () => {
+  const disk = storage(undefined)
+  const result = loadOrMigrate(disk, isGame)
+  assert.equal(result.status, 'empty')
+  assert.equal(result.state, null)
   assert.deepEqual(disk.writes, [])
 })
 

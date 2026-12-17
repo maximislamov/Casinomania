@@ -58,11 +58,13 @@ function randomSample() {
 let state
 let worldSave
 let savedRevision
+let saveBlocked
 function loadState() {
   const { state: loaded, status } = saveDomain.loadOrMigrate(storage, isGame)
   worldSave = loaded ?? saveDomain.migrateV1({ balance: START_CHIPS }, isGame)
   state = saveDomain.toRuntime(worldSave)
   savedRevision = status === 'v2' || status === 'migrated' ? worldSave.revision : null
+  saveBlocked = status === 'blocked' || status === 'unavailable'
   $('#save-warning').hidden = status === 'empty' || savedRevision !== null
 }
 loadState()
@@ -89,7 +91,7 @@ function displayBalance() {
 }
 
 function save(next = state, previous = worldSave) {
-  const written = saveDomain.saveRuntime(storage, previous, savedRevision, next, isGame)
+  const written = !saveBlocked && saveDomain.saveRuntime(storage, previous, savedRevision, next, isGame)
   $('#save-warning').hidden = !!written
   if (written) {
     state = next
