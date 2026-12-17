@@ -134,7 +134,7 @@
       const next = {
         ...player,
         revision: previous.revision + 1,
-        plots: previous.plots.map((plot) => plot.id === LEGACY_PLOT ? plots[0] : plot),
+        plots: previous.plots,
         venues: previous.venues.slice(),
         clock: previous.clock,
         raid: previous.raid,
@@ -142,13 +142,19 @@
         ...(previous.buildReceipt ? { buildReceipt: previous.buildReceipt } : {}),
         ...(Array.isArray(previous.collectReceipts) ? { collectReceipts: previous.collectReceipts } : {}),
       }
+      // The legacy projection may create Club 08, but it cannot reassign existing plots.
       if (venue) {
         const index = next.venues.findIndex((item) => item.id === LEGACY_VENUE)
-        if (index < 0) next.venues.push(venue)
-        else {
+        if (index < 0) {
+          const plot = previous.plots.find((item) => item.id === LEGACY_PLOT)
+          if (!plot || plot.venueId !== null) return null
+          next.plots = previous.plots.map((item) => item === plot ? { ...item, venueId: plots[0].venueId } : item)
+          next.venues.push(venue)
+        } else {
           const prior = next.venues[index]
           next.venues[index] = {
             ...prior, ...venue,
+            plotId: prior.plotId,
             staff: [...prior.staff.filter((item) => item.role !== 'legacy'), ...venue.staff],
             protection: prior.protection,
           }
