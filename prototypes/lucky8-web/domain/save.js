@@ -76,18 +76,20 @@
 
   function loadOrMigrate(storage, isGame) {
     let existing
+    let legacyRaw
     let legacy
     try {
       existing = storage.getItem(V2_KEY)
       const v2 = parse(existing)
       if (isV2(v2)) return { state: v2, status: 'v2' }
-      legacy = migrateV1(parse(storage.getItem(V1_KEY)), isGame)
+      legacyRaw = storage.getItem(V1_KEY)
+      legacy = migrateV1(parse(legacyRaw), isGame)
     } catch {
       return { state: null, status: 'unavailable' }
     }
-    // Do not replace an unrecognized newer or damaged save with an older backup.
+    // Do not replace an unrecognized save with an older backup or a fresh game.
     if (existing !== null) return { state: legacy, status: 'blocked' }
-    if (!legacy) return { state: null, status: 'empty' }
+    if (!legacy) return { state: null, status: legacyRaw === null ? 'empty' : 'blocked' }
     try {
       storage.setItem(V2_KEY, JSON.stringify(legacy))
       return { state: legacy, status: 'migrated' }
