@@ -117,15 +117,28 @@
     }
   }
 
+  function matchesRevision(storage, expectedRevision) {
+    const raw = storage.getItem(V2_KEY)
+    if (raw === null) return expectedRevision === null
+    const existing = parse(raw)
+    return isV2(existing) && existing.revision === expectedRevision
+  }
+
+  function saveWorld(storage, previous, expectedRevision) {
+    try {
+      if (!matchesRevision(storage, expectedRevision)) return null
+      const next = { ...previous, revision: previous.revision + 1 }
+      if (!isV2(next)) return null
+      storage.setItem(V2_KEY, JSON.stringify(next))
+      return next
+    } catch {
+      return null
+    }
+  }
+
   function saveRuntime(storage, previous, expectedRevision, runtime, isGame) {
     try {
-      const raw = storage.getItem(V2_KEY)
-      if (raw === null) {
-        if (expectedRevision !== null) return null
-      } else {
-        const existing = parse(raw)
-        if (!isV2(existing) || existing.revision !== expectedRevision) return null
-      }
+      if (!matchesRevision(storage, expectedRevision)) return null
 
       const imported = migrateV1(runtime, isGame)
       if (!imported || !isWallet(previous.revision + 1)) return null
@@ -162,6 +175,6 @@
   }
 
   window.Lucky8Save = Object.freeze({
-    V2_KEY, LEGACY_PLOT, LEGACY_VENUE, migrateV1, loadOrMigrate, readWorld, toRuntime, saveRuntime,
+    V2_KEY, LEGACY_PLOT, LEGACY_VENUE, migrateV1, loadOrMigrate, readWorld, toRuntime, saveRuntime, saveWorld,
   })
 })()

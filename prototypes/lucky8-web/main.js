@@ -44,6 +44,7 @@ const tycoon = window.Lucky8Tycoon
 const saveDomain = window.Lucky8Save
 const property = window.Lucky8Property
 const operations = window.Lucky8Operations
+const shifts = window.Lucky8Shifts
 const START_CHIPS = 1000000 // Existing wallet uses hundredths of a chip.
 const isGame = (id) => Object.hasOwn(catalog, id)
 const storage = {
@@ -623,8 +624,11 @@ syncSound()
 const invitation = /^#(coin|duel|blitz|gold)-([A-Z2-9]{6})$/.exec(location.hash)
 openPage(invitation ? invitation[1] : 'world')
 window.setInterval(() => {
-  if (document.hidden || !state.tycoon.owned) return
-  const round = tycoon.shift(state.tycoon, randomSample)
-  if (!round.served.length) return
-  if (save({ ...state, tycoon: round.state })) worldView?.refresh(round)
+  if (document.hidden) return
+  const next = shifts.step(worldSave, randomSample)
+  if (!next.rounds.length) return
+  const legacyRound = next.rounds.find(({ venueId }) => venueId === saveDomain.LEGACY_VENUE)
+  if (save({ ...state, tycoon: saveDomain.toRuntime(next.world).tycoon }, next.world)) {
+    worldView?.refresh(legacyRound)
+  }
 }, tycoon.SHIFT_MS)
