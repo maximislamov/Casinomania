@@ -313,7 +313,7 @@ function showGame(id) {
   function setBet(value) {
     if (session.wager || session.fixedBet) return
     const bet = Math.min(10000, Math.max(1, Math.round(Number(value)) || 1))
-    const changed = bet !== state.bet
+    const changed = bet !== worldSave.bet
     state.bet = bet
     input.value = bet
     stake

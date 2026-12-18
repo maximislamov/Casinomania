@@ -50,6 +50,47 @@ test('offline play with the unchanged bet saves only the wager after a failed mi
   }
 })
 
+test('offline bet selection can retry the same value after a failed write', async () => {
+  const browser = await chromium.launch({ channel: 'chrome', chromiumSandbox: true })
+  try {
+    const context = await browser.newContext({ offline: true, serviceWorkers: 'block' })
+    const page = await context.newPage()
+    await page.addInitScript(() => {
+      const legacyKey = 'lucky8.v1'
+      if (!localStorage.getItem(legacyKey)) localStorage.setItem(legacyKey, '{"balance":432100,"bet":100}')
+      const setItem = Storage.prototype.setItem
+      Storage.prototype.setItem = function (key, value) {
+        if (key === 'lucky8.v2' && window.failBetWrite) throw new DOMException('test quota', 'QuotaExceededError')
+        return setItem.call(this, key, value)
+      }
+    })
+    await page.goto(url)
+    await page.evaluate(() => navigate('slots'))
+    const initial = await saved(page)
+    assert.equal(initial.bet, 100)
+    const warning = page.locator('#save-warning')
+    const option = page.locator('.quick [data-value="50"]')
+    await page.evaluate(() => { window.failBetWrite = true })
+    await option.click()
+    assert.equal(await warning.isVisible(), true)
+    assert.deepEqual(await saved(page), initial)
+
+    await page.evaluate(() => { window.failBetWrite = false })
+    await option.click()
+    const expected = { ...initial, revision: initial.revision + 1, bet: 50 }
+    assert.deepEqual(await saved(page), expected)
+    assert.equal(await warning.isVisible(), false)
+    await option.click()
+    assert.deepEqual(await saved(page), expected)
+    await page.reload()
+    await page.evaluate(() => navigate('slots'))
+    assert.equal(await page.locator('#bet').inputValue(), '50')
+    assert.deepEqual(await saved(page), expected)
+  } finally {
+    await browser.close()
+  }
+})
+
 for (const id of ['slots', 'coin']) {
   test(`offline ${id} settlement retries after a failed write without paying twice`, async () => {
     const browser = await chromium.launch({ channel: 'chrome', chromiumSandbox: true })
