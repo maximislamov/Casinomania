@@ -73,6 +73,26 @@ test('corrupt legacy data does not create a v2 save', () => {
   assert.deepEqual(disk.writes, [])
 })
 
+test('existing v2 history survives a save by a build without that station', () => {
+  const olderCatalog = (id) => id === 'slots'
+  const known = { id: 'slots', wager: 10000, payout: 0, label: 'Lucky 7' }
+  const newer = { id: 'coin', wager: 10000, payout: 20000, label: 'Coin Clash', extra: { mode: 'bot' } }
+  const legacy = { balance: 1000000, history: [newer, known] }
+  const disk = storage(legacy)
+  const base = loadOrMigrate(disk, olderCatalog).state
+  assert.deepEqual(json(base.history), [known])
+
+  const existing = { ...base, history: [newer, known, null] }
+  const existingDisk = storage(legacy, JSON.stringify(existing))
+  const changed = saveRuntime(existingDisk, existing, existing.revision,
+    { ...toRuntime(existing), sound: !existing.sound }, olderCatalog)
+  assert.deepEqual(json(changed.history), [newer, known])
+  assert.equal(changed.revision, existing.revision + 1)
+  assert.deepEqual(json(loadOrMigrate(existingDisk, olderCatalog).state), json(changed))
+  assert.deepEqual(existingDisk.writes, [v2Key])
+  assert.equal(existingDisk.getItem(v1Key), JSON.stringify(legacy))
+})
+
 test('corrupt or newer v2 data is not overwritten with a legacy backup', () => {
   for (const previous of ['{', '{"schemaVersion":3}']) {
     const disk = storage(fixtures[1].legacy, previous)
