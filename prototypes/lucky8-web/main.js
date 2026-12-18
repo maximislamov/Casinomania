@@ -260,6 +260,8 @@ function showLobby() {
 
 function showHistory() {
   const content = state.history
+    .filter((entry) => entry && typeof entry.id === 'string' && isGame(entry.id)
+      && [entry.time, entry.stake, entry.net].every(Number.isFinite))
     .map(({ id, time, stake, net }) => {
       const date = new Date(time).toLocaleString('de-DE', {
         day: '2-digit',
