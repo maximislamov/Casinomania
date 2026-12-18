@@ -1,8 +1,9 @@
 # Casinomania
 
-Ziel: ein begehbares 3D-Casino mit Spielgeld, in dem man vom Gast zum Betreiber
-und CEO des eigenen Casinos aufsteigt. Lucky8 3D ist der aktuell spielbare
-Browser-Prototyp und die Referenz fuer die weitere Entwicklung.
+Casino Mania ist ein eigenstaendiges PC-Aufbauspiel: vom Gast zum Betreiber
+eines 3D-Casinos mit fiktiven Spielchips. [Die Windows-App](apps/phantos/README.md)
+verwendet Lucky8 3D als Referenz; Minispiele sind Stationen in derselben Welt,
+keine eigenen Programme.
 
 ## Spielen und testen
 

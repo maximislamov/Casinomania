@@ -1,0 +1,92 @@
+.lucky7-board {
+  width: 100%;
+  margin: 0 auto;
+  color: #fff;
+  font-family: inherit;
+  line-height: 1.2;
+}
+
+.lucky7-stage {
+  overflow: hidden;
+  border: 1px solid rgba(255, 92, 214, 0.28);
+  border-radius: 24px;
+  background:
+    radial-gradient(circle at 18% 18%, rgba(255, 92, 214, 0.16), transparent 36%),
+    radial-gradient(circle at 82% 12%, rgba(186, 255, 57, 0.12), transparent 32%),
+    linear-gradient(145deg, rgba(48, 20, 89, 0.97), rgba(15, 10, 34, 0.99));
+  box-shadow:
+    inset 0 0 38px rgba(9, 5, 24, 0.72),
+    0 18px 44px rgba(0, 0, 0, 0.36),
+    0 0 24px rgba(119, 68, 255, 0.18);
+}
+
+.lucky7-canvas {
+  display: block;
+  width: 100%;
+}
+
+.lucky7-controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 9px;
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  border-radius: 18px;
+  padding: 8px 10px;
+  background: linear-gradient(180deg, rgba(48, 29, 91, 0.88), rgba(26, 17, 55, 0.92));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07), 0 10px 26px rgba(0, 0, 0, 0.22);
+}
+
+.lucky7-status {
+  min-width: 0;
+  color: rgba(255, 255, 255, 0.72);
+  font-size: 0.875rem;
+  font-weight: 800;
+}
+
+.lucky7-status strong {
+  color: #baff39;
+}
+
+.lucky7-status.lucky7-win {
+  animation: lucky7-win-flash 760ms ease-out;
+}
+
+.lucky7-spin {
+  flex: 0 0 auto;
+  min-width: 8.5rem;
+  min-height: 2.75rem;
+  border: 1px solid #d5f483;
+  border-radius: 999px;
+  padding: 0 1rem;
+  color: #10142b;
+  background: linear-gradient(180deg, #efff9c, #baff39);
+  font: inherit;
+  font-weight: 800;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  box-shadow: 0 0 20px rgba(186, 255, 57, 0.24), 0 8px 20px rgba(0, 0, 0, 0.3);
+  cursor: pointer;
+}
+
+.lucky7-spin:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 3px;
+}
+
+.lucky7-spin:disabled {
+  cursor: default;
+  filter: saturate(0.55) brightness(0.8);
+}
+
+@keyframes lucky7-win-flash {
+  0%, 100% { color: rgba(255, 255, 255, 0.72); text-shadow: none; }
+  35% { color: #baff39; text-shadow: 0 0 14px rgba(186, 255, 57, 0.8); }
+}
+
+@media (max-width: 560px) {
+  .lucky7-stage { border-radius: 18px; }
+  .lucky7-controls { border-radius: 15px; padding: 7px; gap: 8px; }
+  .lucky7-spin { min-width: 6.75rem; }
+}
