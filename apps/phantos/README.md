@@ -3,7 +3,9 @@
 Casino Mania is a standalone Windows PC game. You start on the 3D street
 with 10,000 fictional chips and can play Lucky 7, Dice, Plinko, and Roulette
 in the public Lucky8 hall before owning a casino; Roulette is a public table
-only and cannot be installed in Club 08. Once you have 15,000 chips,
+only and cannot be installed in Club 08. Coin Clash is a public offline duel
+against the computer; it uses separate duel chips that cannot fund a casino.
+Once you have 15,000 chips,
 build Club 08 across the street; it starts with a Lucky 7 machine and the
 remaining pads can be fitted with Dice, or with Plinko from Director
 rank onward. Leaving the game board takes you back to the same spot.
