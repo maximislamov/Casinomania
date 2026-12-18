@@ -133,6 +133,11 @@
       const venue = venues[0]
       const next = {
         ...player,
+        // A v2 history entry may come from a station this build does not offer.
+        history: expectedRevision === null || !Array.isArray(runtime.history) ? player.history : runtime.history
+          .filter((entry) => isRecord(entry) && typeof entry.id === 'string')
+          .slice(0, 50)
+          .map(copy),
         revision: previous.revision + 1,
         plots: previous.plots.map((plot) => plot.id === LEGACY_PLOT ? plots[0] : plot),
         venues: previous.venues.slice(),
