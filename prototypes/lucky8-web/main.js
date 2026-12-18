@@ -312,12 +312,14 @@ function showGame(id) {
   const walletKey = session.multiplayer ? 'duelBalance' : 'balance'
   function setBet(value) {
     if (session.wager || session.fixedBet) return
-    state.bet = Math.min(10000, Math.max(1, Math.round(Number(value)) || 1))
-    input.value = state.bet
+    const bet = Math.min(10000, Math.max(1, Math.round(Number(value)) || 1))
+    const changed = bet !== state.bet
+    state.bet = bet
+    input.value = bet
     stake
       .querySelectorAll('[data-value]')
-      .forEach((b) => b.classList.toggle('chosen', Number(b.dataset.value) === state.bet))
-    save()
+      .forEach((b) => b.classList.toggle('chosen', Number(b.dataset.value) === bet))
+    if (changed) save()
   }
   function lock(playing) {
     stake.querySelectorAll('[data-value],[data-factor],input').forEach((el) => (el.disabled = playing || !!session.fixedBet))
