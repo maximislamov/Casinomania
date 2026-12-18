@@ -9,6 +9,47 @@ const { chromium } = require(process.env.PLAYWRIGHT_CORE || 'playwright-core')
 const url = pathToFileURL(join(__dirname, '../dist/Lucky8-3D.html')).href
 const saved = (page) => page.evaluate(() => JSON.parse(localStorage.getItem('lucky8.v2')))
 
+test('offline play with the unchanged bet saves only the wager after a failed migration', async () => {
+  const browser = await chromium.launch({ channel: 'chrome', chromiumSandbox: true })
+  try {
+    const context = await browser.newContext({ offline: true, serviceWorkers: 'block' })
+    const page = await context.newPage()
+    const legacy = '{"balance":432100,"bet":100}'
+    await page.addInitScript((legacy) => {
+      localStorage.setItem('lucky8.v1', legacy)
+      const setItem = Storage.prototype.setItem
+      window.failMigration = true
+      Storage.prototype.setItem = function (key, value) {
+        if (key === 'lucky8.v2' && window.failMigration) throw new DOMException('test quota', 'QuotaExceededError')
+        return setItem.call(this, key, value)
+      }
+    }, legacy)
+    await page.goto(url)
+    const warning = page.locator('#save-warning')
+    assert.equal(await warning.isVisible(), true)
+    assert.equal(await saved(page), null)
+    await page.evaluate(() => {
+      window.failMigration = false
+      window.games.slots = { mount(_root, api) { window.roundApi = api } }
+      navigate('slots')
+    })
+    assert.equal(await page.locator('#bet').inputValue(), '100')
+    assert.equal(await page.locator('.quick [data-value="100"]').evaluate((button) => button.classList.contains('chosen')), true)
+    const beforeWager = await saved(page)
+    const wager = await page.evaluate(() => window.roundApi.start())
+    const afterWager = await saved(page)
+    assert.equal(beforeWager, null)
+    assert.equal(wager, 100)
+    assert.equal(afterWager.revision, 1)
+    assert.equal(afterWager.balance, 422100)
+    assert.equal(afterWager.bet, 100)
+    assert.equal(await warning.isVisible(), false)
+    assert.equal(await page.evaluate(() => localStorage.getItem('lucky8.v1')), legacy)
+  } finally {
+    await browser.close()
+  }
+})
+
 for (const id of ['slots', 'coin']) {
   test(`offline ${id} settlement retries after a failed write without paying twice`, async () => {
     const browser = await chromium.launch({ channel: 'chrome', chromiumSandbox: true })
