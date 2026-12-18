@@ -7,6 +7,7 @@
   const LEGACY_PLOT = 'plot-08'
   const LEGACY_VENUE = 'club-08'
   const isRecord = (value) => value !== null && typeof value === 'object' && !Array.isArray(value)
+  const isHistoryEntry = (entry) => isRecord(entry) && typeof entry.id === 'string'
   const isWallet = (value) => Number.isSafeInteger(value) && value >= 0
   const copy = (value) => JSON.parse(JSON.stringify(value))
 
@@ -43,7 +44,7 @@
       bet: Math.max(1, Math.min(10000, Math.round(raw.bet) || 100)),
       favorites: (Array.isArray(raw.favorites) ? raw.favorites : []).filter((id) => typeof id === 'string' && isGame(id)),
       history: (Array.isArray(raw.history) ? raw.history : [])
-        .filter((entry) => isRecord(entry) && typeof entry.id === 'string' && isGame(entry.id))
+        .filter((entry) => isHistoryEntry(entry) && isGame(entry.id))
         .slice(0, 50)
         .map(copy),
       sound: typeof raw.sound === 'boolean' ? raw.sound : true,
@@ -106,6 +107,7 @@
     const staff = venue?.staff?.find((item) => item?.role === 'legacy')?.count
     return {
       ...player,
+      history: player.history.filter(isHistoryEntry),
       tycoon: window.Lucky8Tycoon.normalize(venue ? {
         owned: true,
         slots: venue.slots,

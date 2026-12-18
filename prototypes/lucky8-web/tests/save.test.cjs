@@ -33,6 +33,21 @@ function storage(legacy, v2 = null) {
   }
 }
 
+test('runtime history skips structurally broken rows without changing the saved history', () => {
+  const { legacy } = fixtures[0]
+  const browserRound = legacy.history[0]
+  const windowsRound = { id: 'slots', wager: 10000, payout: 250000, label: '3x7' }
+  const raw = JSON.stringify({ ...loadOrMigrate(storage(legacy), isGame).state,
+    history: [null, browserRound, { id: 4 }, windowsRound, 'broken'],
+  })
+  const disk = storage(legacy, raw)
+  const loaded = loadOrMigrate(disk, isGame)
+  assert.equal(loaded.status, 'v2')
+  assert.deepEqual(json(toRuntime(loaded.state).history), [browserRound, windowsRound])
+  assert.equal(disk.getItem(v2Key), raw)
+  assert.deepEqual(disk.writes, [])
+})
+
 for (const { name, legacy, world } of fixtures) {
   test(`imports the ${name} once, preserving progress and the v1 backup`, () => {
     const disk = storage(legacy)
