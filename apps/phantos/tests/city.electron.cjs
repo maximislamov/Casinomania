@@ -36,6 +36,9 @@ const watch = (page, remote, errors) => {
 }
 
 async function controlShiftTicks(page) {
+  // The first window can still be on its initial document before loadFile.
+  await page.waitForURL((url) => url.protocol === 'file:' && url.pathname.endsWith('/renderer/index.html'),
+    { waitUntil: 'load', timeout: 20000 })
   await page.addInitScript(() => {
     const setInterval = window.setInterval
     window.setInterval = (callback, delay, ...args) => {
@@ -46,8 +49,8 @@ async function controlShiftTicks(page) {
       return setInterval.call(window, callback, delay, ...args)
     }
   })
-  await page.waitForLoadState('load')
   await page.reload()
+  assert.equal(await page.evaluate(() => typeof window.qaShiftTick), 'function')
 }
 
 test('Casino Mania funds Club 08 by playing in Lucky8, then plays and persists at home', async () => {
@@ -1058,12 +1061,25 @@ test('Casino Mania keeps station controls in view at 150 percent zoom', async ()
       assert.equal(await page.evaluate(() => document.activeElement.id), 'return')
       await page.keyboard.press('Tab')
       assert.equal(await page.evaluate(() => document.activeElement.id), 'wager')
+      const rouletteControls = []
       let reached = false
       for (let i = 0; i < 12 && !reached; i++) {
         await page.keyboard.press('Tab')
         reached = await page.evaluate((selector) => document.activeElement.matches(selector), primary)
+        if (id === 'roulette' && !reached) {
+          const focus = await page.evaluate(() => {
+            const active = document.activeElement
+            if (!active.matches('.spin-choice, .spin-number-select')) return null
+            const style = getComputedStyle(active)
+            return { name: active.dataset.spinValue || 'number', visible: active.matches(':focus-visible')
+              && style.outlineStyle !== 'none' && parseFloat(style.outlineWidth) >= 2 }
+          })
+          assert.ok(focus?.visible, `Roulette ${focus?.name || 'control'} must show a keyboard focus outline`)
+          rouletteControls.push(focus.name)
+        }
       }
       assert.ok(reached, `${id}: primary action is keyboard reachable`)
+      if (id === 'roulette') assert.deepEqual(rouletteControls, ['red', 'black', 'even', 'odd', 'number'])
       const layout = await page.evaluate(() => {
         const width = document.documentElement.clientWidth
         const { left, right } = document.activeElement.getBoundingClientRect()
