@@ -1017,12 +1017,25 @@ test('Casino Mania keeps station controls in view at 150 percent zoom', async ()
       assert.equal(await page.evaluate(() => document.activeElement.id), 'return')
       await page.keyboard.press('Tab')
       assert.equal(await page.evaluate(() => document.activeElement.id), 'wager')
+      const rouletteControls = []
       let reached = false
       for (let i = 0; i < 12 && !reached; i++) {
         await page.keyboard.press('Tab')
         reached = await page.evaluate((selector) => document.activeElement.matches(selector), primary)
+        if (id === 'roulette' && !reached) {
+          const focus = await page.evaluate(() => {
+            const active = document.activeElement
+            if (!active.matches('.spin-choice, .spin-number-select')) return null
+            const style = getComputedStyle(active)
+            return { name: active.dataset.spinValue || 'number', visible: active.matches(':focus-visible')
+              && style.outlineStyle !== 'none' && parseFloat(style.outlineWidth) >= 2 }
+          })
+          assert.ok(focus?.visible, `Roulette ${focus?.name || 'control'} must show a keyboard focus outline`)
+          rouletteControls.push(focus.name)
+        }
       }
       assert.ok(reached, `${id}: primary action is keyboard reachable`)
+      if (id === 'roulette') assert.deepEqual(rouletteControls, ['red', 'black', 'even', 'odd', 'number'])
       const layout = await page.evaluate(() => {
         const width = document.documentElement.clientWidth
         const { left, right } = document.activeElement.getBoundingClientRect()
