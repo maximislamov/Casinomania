@@ -120,8 +120,8 @@
     var ctx = canvas.getContext('2d');
 
     function metrics() {
-      var w = Math.max(280, width || boardWrap.clientWidth || 320);
-      var h = Math.max(220, height || boardWrap.clientHeight || 280);
+      var w = width || 320;
+      var h = height || 280;
       var top = h < 250 ? 30 : 38;
       var bottom = h - (h < 250 ? 19 : 25);
       var spacing = Math.min(w * 0.074, (w * 0.75) / ROWS);
@@ -145,17 +145,26 @@
     }
 
     function resizeCanvas() {
-      var rect = boardWrap.getBoundingClientRect();
-      width = Math.max(260, rect.width);
-      height = Math.max(215, rect.height);
-      dpr = Math.min(2, window.devicePixelRatio || 1);
+      var nextWidth = boardWrap.clientWidth;
+      var nextHeight = boardWrap.clientHeight;
+      var nextDpr = Math.min(2, window.devicePixelRatio || 1);
+      if (!ctx || !nextWidth || !nextHeight) return;
+      if (width === nextWidth && height === nextHeight && dpr === nextDpr) return;
+      var sizeChanged = width !== nextWidth || height !== nextHeight;
+      width = nextWidth;
+      height = nextHeight;
+      dpr = nextDpr;
       canvas.width = Math.round(width * dpr);
       canvas.height = Math.round(height * dpr);
-      canvas.style.width = width + 'px';
-      canvas.style.height = height + 'px';
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      layoutBins();
-      renderFrame(performance.now());
+      ctx.setTransform(canvas.width / width, 0, 0, canvas.height / height, 0, 0);
+      var now = performance.now();
+      if (sizeChanged) {
+        // Animation effects were sampled in the old coordinate system.
+        trail = [];
+        sparks = [];
+        if (path.length) ballPos = currentBallPosition(now);
+      }
+      renderFrame(now);
     }
 
     function binColor(index, total) {

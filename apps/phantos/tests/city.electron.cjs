@@ -1014,6 +1014,27 @@ test('Casino Mania keeps station controls in view at 150 percent zoom', async ()
     for (const [id, primary] of stations) {
       await target(id).press('Enter')
       await page.locator(primary).waitFor()
+      if (id === 'plinko') {
+        const fits = () => {
+          const canvas = document.querySelector('.bounce-plinko-canvas')
+          const board = canvas.parentElement
+          const rect = canvas.getBoundingClientRect()
+          const dpr = Math.min(2, devicePixelRatio || 1)
+          return Math.abs(rect.width - board.clientWidth) < 1
+            && Math.abs(rect.height - board.clientHeight) < 1
+            && canvas.width === Math.round(board.clientWidth * dpr)
+            && canvas.height === Math.round(board.clientHeight * dpr)
+        }
+        assert.ok(await page.evaluate(fits), 'Plinko canvas must fit the narrow board without clipping')
+        const canvas = page.locator('.bounce-plinko-canvas')
+        const narrow = await canvas.evaluate((node) => node.width)
+        await window.evaluate((win) => win.setSize(800, 600))
+        await page.waitForFunction((width) => document.querySelector('.bounce-plinko-canvas').width > width, narrow)
+        assert.ok(await page.evaluate(fits), 'Plinko canvas must remain fitted after widening the window')
+        await window.evaluate((win) => win.setSize(360, 480))
+        await page.waitForFunction((width) => document.querySelector('.bounce-plinko-canvas').width === width, narrow)
+        assert.ok(await page.evaluate(fits), 'Plinko canvas must fit again after narrowing the window')
+      }
       assert.equal(await page.evaluate(() => document.activeElement.id), 'return')
       await page.keyboard.press('Tab')
       assert.equal(await page.evaluate(() => document.activeElement.id), 'wager')
