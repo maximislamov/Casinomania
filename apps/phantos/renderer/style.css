@@ -62,3 +62,19 @@ h1 {
 main[hidden] { display: none; }
 #station-controls { min-inline-size: 0; margin: 0; padding: 0; border: 0; }
 #save-notice { margin: 0 0 .8rem; padding: .75rem; border: 1px solid var(--line); color: var(--brass); }
+
+@media (max-width: 300px) {
+  body { grid-template-columns: minmax(0, 1fr); }
+  .game-room { width: calc(100% - 1rem); padding: .5rem; }
+  .game-room .bounce-plinko-topline,
+  .game-room .bounce-plinko .bounce-controls,
+  .game-room .spin-action-row {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .game-room .bounce-risk-group { flex: 0 0 auto; }
+  .game-room .bounce-odds-pill { align-self: flex-start; }
+  .game-room .bounce-plinko .bounce-button,
+  .game-room .spin-spin-button { min-width: 0; }
+  .game-room .spin-selection-copy { white-space: normal; overflow-wrap: anywhere; }
+}

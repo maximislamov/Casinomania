@@ -986,6 +986,62 @@ test('Casino Mania plays European Roulette at the public table without a Club 08
   assert.deepEqual(errors, [])
 })
 
+test('Casino Mania keeps station controls in view at 150 percent zoom', async () => {
+  const profile = mkdtempSync(join(tmpdir(), 'casino-mania-narrow-controls-'))
+  const remote = []
+  const errors = []
+  const args = [`--user-data-dir=${profile}`, '--disable-gpu', '--disable-software-rasterizer']
+  const app = await _electron.launch({ executablePath: EXE, args })
+  try {
+    const page = await app.firstWindow()
+    watch(page, remote, errors)
+    await app.context().setOffline(true)
+    const window = await app.browserWindow(page)
+    assert.deepEqual(await window.evaluate((win) => {
+      win.setSize(360, 480)
+      win.webContents.setZoomFactor(1.5)
+      return [win.getSize(), win.webContents.getZoomFactor()]
+    }), [[360, 480], 1.5])
+    await area(page, 'street', 'text').waitFor()
+    const target = (id) => page.locator(`.world-fallback [data-world-target="${id}"]`)
+    await target('entrance').press('Enter')
+    await area(page, 'casino', 'text').waitFor()
+    const stations = [
+      ['slots', '.lucky7-spin'], ['dice', '.bounce-roll-button'],
+      ['plinko', '.bounce-play-button'], ['roulette', '.spin-spin-button'],
+      ['coin', '[data-coin-side="0"]'],
+    ]
+    for (const [id, primary] of stations) {
+      await target(id).press('Enter')
+      await page.locator(primary).waitFor()
+      assert.equal(await page.evaluate(() => document.activeElement.id), 'return')
+      await page.keyboard.press('Tab')
+      assert.equal(await page.evaluate(() => document.activeElement.id), 'wager')
+      let reached = false
+      for (let i = 0; i < 12 && !reached; i++) {
+        await page.keyboard.press('Tab')
+        reached = await page.evaluate((selector) => document.activeElement.matches(selector), primary)
+      }
+      assert.ok(reached, `${id}: primary action is keyboard reachable`)
+      const layout = await page.evaluate(() => {
+        const width = document.documentElement.clientWidth
+        const { left, right } = document.activeElement.getBoundingClientRect()
+        return { width, scrollWidth: document.documentElement.scrollWidth, left, right }
+      })
+      assert.ok(layout.scrollWidth <= layout.width && layout.left >= 0 && layout.right <= layout.width,
+        `${id}: controls must fit without horizontal scrolling (${JSON.stringify(layout)})`)
+      await page.locator('#return').press('Enter')
+      await area(page, 'casino', 'text').waitFor()
+      assert.equal(await page.evaluate(() => document.activeElement.dataset.worldTarget), id)
+    }
+    assert.equal(await saved(page), null)
+  } finally {
+    await app.close()
+  }
+  assert.deepEqual(remote, [])
+  assert.deepEqual(errors, [])
+})
+
 test('Casino Mania keeps the text target focused after buying Club 08 and a machine', async () => {
   const profile = mkdtempSync(join(tmpdir(), 'casino-mania-build-focus-'))
   const remote = []
