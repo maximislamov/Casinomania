@@ -626,10 +626,11 @@ test('Casino Mania plays Dice at the public station and on a Club 08 machine', a
 
     // Strict boundary loss: roll 50 against target 50 pays nothing and is recorded.
     await page.evaluate(() => { window.qaDiceRng = Math.ceil(0.49 * 4294967296) })
-    await page.locator('.bounce-roll-button').click()
+    await page.locator('.bounce-roll-button').press('Enter')
     await page.waitForFunction(
       () => document.querySelector('.bounce-roll-button').textContent === 'Nochmal würfeln',
       null, { timeout: 10000 })
+    assert.equal(await page.evaluate(() => document.activeElement.matches('.bounce-roll-button')), true, 'Dice restores focus after the round')
     const lost = await saved(page)
     assert.equal(lost.balance, bought.balance - 10000)
     assert.deepEqual(lost.history[0], { id: 'dice', wager: 10000, payout: 0, label: 'Dice verloren bei 50' })
@@ -959,10 +960,11 @@ test('Casino Mania plays European Roulette at the public table without a Club 08
     await page.keyboard.press('e')
     await page.locator('.spin-roulette').waitFor()
     await page.locator('button[data-spin-value="even"]').click()
-    await page.locator('.spin-spin-button').click()
+    await page.locator('.spin-spin-button').press('Enter')
     await page.waitForFunction(
       () => document.querySelector('.spin-spin-button').textContent === 'Drehen',
       null, { timeout: 15000 })
+    assert.equal(await page.evaluate(() => document.activeElement.matches('.spin-spin-button')), true, 'Roulette restores focus after the round')
     assert.equal(await page.locator('.spin-result-badge').textContent(), '0 Grün')
     const lost = await saved(page)
     assert.equal(lost.balance, won.balance - 10000)

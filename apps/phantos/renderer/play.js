@@ -79,6 +79,7 @@
 
   function tableFor(id) {
     let wager = 0
+    let roundButton
     return {
       random,
       start() {
@@ -101,6 +102,8 @@
           status.textContent = 'Die Runde wurde nicht gespeichert. Es wurden keine Chips gebucht.'
           return false
         }
+        const focused = document.activeElement
+        roundButton = focused instanceof HTMLButtonElement && byId('board').contains(focused) ? focused : null
         wager = 0
         input.disabled = true
         goBack.disabled = true
@@ -111,6 +114,10 @@
         render(id)
         input.disabled = false
         goBack.disabled = false
+        if (roundButton?.isConnected && !roundButton.disabled && document.activeElement === document.body) {
+          roundButton.focus()
+        }
+        roundButton = null
       },
     }
   }
