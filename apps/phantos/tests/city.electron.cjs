@@ -220,6 +220,7 @@ test('Casino Mania funds Club 08 by playing in Lucky8, then plays and persists a
     // Return button restores the 3D view at the exact same spot.
     await page.locator('#return').click()
     await area(page, 'owner').waitFor()
+    assert.equal(await page.evaluate(() => document.activeElement.classList.contains('world-stage')), true)
     await page.waitForFunction(([x, z]) => {
       const avatar = window.qaAvatar
       return document.querySelector('#city [data-area="owner"]')
@@ -733,6 +734,7 @@ test('Casino Mania plays public Plinko and unlocks the Club 08 machine at Direct
     await page.locator('#return').click()
     await area(page, 'owner', 'text').waitFor()
     assert.equal(await area(page, 'owner', 'text').getAttribute('data-venue-id'), 'club-08')
+    assert.equal(await page.evaluate(() => document.activeElement.dataset.worldTarget), 'pad-2')
   } finally {
     await app.close()
   }
@@ -873,6 +875,27 @@ test('Casino Mania plays European Roulette at the public table without a Club 08
 
   assert.deepEqual(remote, [])
   assert.deepEqual(errors, [])
+})
+
+test('Casino Mania restores keyboard focus to the public station on return', async () => {
+  const profile = mkdtempSync(join(tmpdir(), 'casino-mania-return-focus-'))
+  const args = [`--user-data-dir=${profile}`, '--disable-gpu', '--disable-software-rasterizer']
+  const app = await _electron.launch({ executablePath: EXE, args })
+  try {
+    const page = await app.firstWindow()
+    await area(page, 'street', 'text').waitFor()
+    await page.locator('.world-fallback [data-world-target="entrance"]').press('Enter')
+    await area(page, 'casino', 'text').waitFor()
+    await page.locator('.world-fallback [data-world-target="coin"]').press('Enter')
+    await action(page, 'Kopf').waitFor()
+    await page.keyboard.press('Enter')
+    await area(page, 'casino', 'text').waitFor()
+    assert.equal(await page.evaluate(() => document.activeElement.dataset.worldTarget), 'coin')
+    await page.keyboard.press('Enter')
+    await action(page, 'Kopf').waitFor()
+  } finally {
+    await app.close()
+  }
 })
 
 test('Casino Mania shows the last complete station round without rewriting saved history', async () => {

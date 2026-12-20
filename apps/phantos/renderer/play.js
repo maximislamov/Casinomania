@@ -33,6 +33,7 @@
   const number = new Intl.NumberFormat('de-DE', { maximumFractionDigits: 2 })
   const format = (n) => number.format(n / 100)
   let stationId
+  let returnTarget
   let worldView
   let disposeGame
 
@@ -122,13 +123,16 @@
     worldView = window.Lucky8World.mount(byId('city-world'), {
       ...city, format, tycoon: playableTycoon,
       games: stations,
+      focusTarget: returnTarget,
       play: showGame,
     })
+    returnTarget = undefined
   }
 
-  function showGame(id) {
+  function showGame(id, targetKey) {
     const station = stations.find((item) => item.id === id)
     if (!station) return
+    returnTarget = targetKey
     worldView?.dispose()
     worldView = undefined
     byId('city').hidden = true

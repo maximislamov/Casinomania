@@ -1592,10 +1592,10 @@
         case 'exit': enter('street'); break
         case 'parcel': canEnterClub() ? enter('owner') : openPanel('parcel', source); break
         case 'office': openPanel('office', source); break
-        case 'game': options.play(target.key); break
+        case 'game': options.play(target.key, target.key); break
         case 'pad': {
           const machine = snapshot.tycoon.slots[target.index]
-          if (machine && catalog.has(machine)) options.play(machine)
+          if (machine && catalog.has(machine)) options.play(machine, target.key)
           else if (!machine) openPanel('build', source, target.index)
           break
         }
@@ -1746,7 +1746,11 @@
       } else on(window, 'resize', resize)
       animation = window.requestAnimationFrame(animate)
     }
-    if (focusOnEntry) (view ? stage : fallbackTitle).focus({ preventScroll: true })
+    if (focusOnEntry || options.focusTarget) {
+      const target = view ? stage : [...fallbackList.querySelectorAll('button')]
+        .find((button) => button.dataset.worldTarget === options.focusTarget) || fallbackTitle
+      target.focus({ preventScroll: true })
+    }
 
     return { refresh, dispose() {
       if (disposed) return
