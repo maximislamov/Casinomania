@@ -36,6 +36,9 @@ const watch = (page, remote, errors) => {
 }
 
 async function controlShiftTicks(page) {
+  // The first window can still be on its initial document before loadFile.
+  await page.waitForURL((url) => url.protocol === 'file:' && url.pathname.endsWith('/renderer/index.html'),
+    { waitUntil: 'load', timeout: 20000 })
   await page.addInitScript(() => {
     const setInterval = window.setInterval
     window.setInterval = (callback, delay, ...args) => {
@@ -46,8 +49,8 @@ async function controlShiftTicks(page) {
       return setInterval.call(window, callback, delay, ...args)
     }
   })
-  await page.waitForLoadState('load')
   await page.reload()
+  assert.equal(await page.evaluate(() => typeof window.qaShiftTick), 'function')
 }
 
 test('Casino Mania funds Club 08 by playing in Lucky8, then plays and persists at home', async () => {
