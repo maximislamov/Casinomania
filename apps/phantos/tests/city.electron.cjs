@@ -346,18 +346,18 @@ test('Casino Mania books casino shifts per venue and collects only the Club 08 v
       }
       Object.defineProperty(document, 'hidden', { configurable: true, get: () => !!window.qaHidden })
       window.qaHidden = true
-      window.qaShiftTick()
+      return window.qaShiftTick()
     }, KEY)
     assert.deepEqual(await saved(page), seeded)
     await page.evaluate(() => {
       window.qaHidden = false
       window.qaFailShift = true
-      window.qaShiftTick()
+      return window.qaShiftTick()
     })
     assert.deepEqual(await saved(page), seeded)
     await page.evaluate(() => {
       window.qaFailShift = false
-      window.qaShiftTick()
+      return window.qaShiftTick()
     })
     const shifted = await saved(page)
     assert.deepEqual(shifted, { ...seeded, revision: seeded.revision + 1, venues: [
@@ -391,6 +391,42 @@ test('Casino Mania books casino shifts per venue and collects only the Club 08 v
     await page.reload()
     await area(page, 'street').waitFor({ timeout: 20000 })
     assert.deepEqual(await saved(page), collected)
+  } finally {
+    await app.close()
+  }
+})
+
+test('Casino Mania skips shifts while the native window is minimized', async () => {
+  const profile = mkdtempSync(join(tmpdir(), 'casino-mania-minimized-shifts-'))
+  const app = await _electron.launch({ executablePath: EXE, args: [`--user-data-dir=${profile}`] })
+  try {
+    const page = await app.firstWindow()
+    await controlShiftTicks(page)
+    await area(page, 'street').waitFor()
+    const seeded = await page.evaluate((key) => {
+      const state = window.Lucky8Save.migrateV1({ balance: 90000, duelBalance: 32100,
+        guestBalance: 23400, tycoon: { owned: true } }, (id) => id === 'slots')
+      const bytes = JSON.stringify(state)
+      localStorage.setItem(key, bytes)
+      return bytes
+    }, KEY)
+    await page.reload()
+    await area(page, 'street').waitFor()
+    // Some Windows sessions still report the page visible after native minimize.
+    await page.evaluate(() => Object.defineProperty(document, 'hidden', { value: false }))
+    const window = await app.browserWindow(page)
+    assert.equal(await window.evaluate((win) => { win.minimize(); return win.isMinimized() }), true)
+    await page.evaluate(() => window.qaShiftTick())
+    await page.evaluate(() => window.qaShiftTick())
+    assert.equal(await page.evaluate((key) => localStorage.getItem(key), KEY), seeded)
+
+    assert.equal(await window.evaluate((win) => { win.restore(); return win.isVisible() && !win.isMinimized() }), true)
+    assert.equal(await page.evaluate((key) => localStorage.getItem(key), KEY), seeded)
+    await page.evaluate(() => window.qaShiftTick())
+    const before = JSON.parse(seeded)
+    const after = await saved(page)
+    assert.equal(after.venues[0].guests, before.venues[0].guests + 1)
+    assert.deepEqual(after, { ...before, revision: before.revision + 1, venues: after.venues })
   } finally {
     await app.close()
   }

@@ -22,8 +22,11 @@ if (app.requestSingleInstanceLock()) {
       minHeight: 480,
       backgroundColor: '#16252a',
       autoHideMenuBar: true,
-      webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true },
+      webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, nodeIntegration: false, sandbox: true },
     })
+    const contents = window.webContents
+    contents.ipc.handle('casino-mania:window-visible', (event) =>
+      event.senderFrame === contents.mainFrame && window.isVisible() && !window.isMinimized())
     window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
     window.webContents.on('will-navigate', (event) => event.preventDefault())
     await window.loadFile(path.join(__dirname, 'renderer', 'index.html'))

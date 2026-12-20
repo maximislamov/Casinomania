@@ -166,14 +166,23 @@
   })
   goBack.addEventListener('click', showCity)
   showCity()
-  const shiftTimer = window.setInterval(() => {
-    if (document.hidden) return
-    const rounds = city.shift(random)
-    if (!rounds.length) return
-    const round = rounds.find(({ venueId }) => venueId === window.Lucky8Save.LEGACY_VENUE)
-    worldView?.refresh(round)
+  let shiftActive = true
+  let checkingWindow = false
+  const shiftTimer = window.setInterval(async () => {
+    if (document.hidden || checkingWindow) return
+    checkingWindow = true
+    try {
+      if (!await window.casinoManiaWindow.isVisible() || !shiftActive || document.hidden) return
+      const rounds = city.shift(random)
+      if (!rounds.length) return
+      const round = rounds.find(({ venueId }) => venueId === window.Lucky8Save.LEGACY_VENUE)
+      worldView?.refresh(round)
+    } finally {
+      checkingWindow = false
+    }
   }, tycoon.SHIFT_MS)
   window.addEventListener('pagehide', () => {
+    shiftActive = false
     window.clearInterval(shiftTimer)
     worldView?.dispose()
     disposeGame?.()
