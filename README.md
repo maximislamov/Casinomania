@@ -7,7 +7,7 @@ keine eigenen Programme.
 
 ## Windows-Spieltest
 
-Der [gepruefte Windows-Entwurf #48](https://github.com/maximislamov/Casinomania/pull/48)
+Der [gepruefte Windows-Spieltest #61](https://github.com/maximislamov/Casinomania/pull/61)
 ist noch nicht in `main`. Die [Windows-Anleitung](apps/phantos/README.md#build-and-run-on-windows)
 erklaert Bau und Start des portablen Pakets mit einem getrennten Testprofil.
 Es gibt noch keinen Installer.
