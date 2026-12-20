@@ -58,11 +58,13 @@ function randomSample() {
 let state
 let worldSave
 let savedRevision
+let saveBlocked
 function loadState() {
   const { state: loaded, status } = saveDomain.loadOrMigrate(storage, isGame)
   worldSave = loaded ?? saveDomain.migrateV1({ balance: START_CHIPS }, isGame)
   state = saveDomain.toRuntime(worldSave)
   savedRevision = status === 'v2' || status === 'migrated' ? worldSave.revision : null
+  saveBlocked = status === 'blocked' || status === 'unavailable'
   $('#save-warning').hidden = status === 'empty' || savedRevision !== null
 }
 loadState()
@@ -468,7 +470,14 @@ function showWorld() {
     games: Object.entries(catalog).map(([id, game]) => ({ id, name: game.name, type: game.type })),
     tycoon,
     read: () => ({ balance: state.balance, tycoon: state.tycoon }),
-    readWorld: () => ({ ...saveDomain.readWorld(worldSave), offers: property.offers(worldSave) }),
+    readWorld() {
+      const offers = property.offers(worldSave)
+      return {
+        ...saveDomain.readWorld(worldSave),
+        offers: saveBlocked ? offers.map((offer) => offer.reason === 'PLOT_OCCUPIED' ? offer
+          : { ...offer, enabled: false, reason: 'SAVE_BLOCKED' }) : offers,
+      }
+    },
     dispatch,
     act(action) {
       if (action?.type === 'buy') {

@@ -69,6 +69,20 @@ async function withoutFunds(page) {
   assert.match(await page.locator('.world-panel-hint').textContent(), /fehlen Spielchips/)
 }
 
+async function blockedBuild(page) {
+  const raw = '{broken-save'
+  await page.evaluate((raw) => localStorage.setItem('lucky8.v2', raw), raw)
+  await page.reload()
+  await area(page, 'street', 'text').waitFor()
+  assert.equal(await page.locator('#save-warning').isVisible(), true)
+  await page.locator('.world-fallback [data-world-target="plot-08"]').press('Enter')
+  const button = buildButton(page)
+  await button.waitFor()
+  assert.equal(await button.isDisabled(), true)
+  assert.match(await page.locator('.world-panel-hint').textContent(), /Spielstand.*nicht verfügbar.*Bauen ist gesperrt/)
+  assert.equal(await page.evaluate(() => localStorage.getItem('lucky8.v2')), raw)
+}
+
 async function buildAndReturn(page) {
   await page.evaluate(() => {
     // Sample the rendered avatar to distinguish returning to the table from
@@ -142,10 +156,11 @@ async function main() {
   try {
     const guest = fixtures.find(({ name }) => name === 'guest').legacy
     const owner = fixtures.find(({ name }) => name === 'owner').legacy
+    await scenario(browser, { legacy: { ...fixtures[0].legacy, balance: 1510000 }, fallback: true }, blockedBuild)
     await scenario(browser, {}, withoutFunds)
     await scenario(browser, { legacy: { ...guest, balance: 1510000, bet: 10 } }, buildAndReturn)
     await scenario(browser, { legacy: owner, fallback: true }, legacyOwner)
-    console.log(`Chrome ${browser.version()}: all three M1 offline cases passed (${offlineFile})`)
+    console.log(`Chrome ${browser.version()}: all four M1 offline cases passed (${offlineFile})`)
   } finally {
     await browser.close()
   }
