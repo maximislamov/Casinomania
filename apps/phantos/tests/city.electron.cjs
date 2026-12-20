@@ -380,6 +380,13 @@ test('Casino Mania books casino shifts per venue and collects only the Club 08 v
     await walk(page, ['w'], 'Büro öffnen')
     await page.keyboard.press('e')
     assert.equal(await page.locator('.world-office-stats dd').nth(3).textContent(), '100 Chips')
+    const beforeCollect = await page.evaluate((key) => localStorage.getItem(key), KEY)
+    await page.evaluate(() => { window.qaFailShift = true })
+    await action(page, 'Chips abholen').click()
+    assert.match(await page.locator('.world-panel-feedback').textContent(), /nicht gespeichert/)
+    assert.equal(await page.evaluate((key) => localStorage.getItem(key), KEY), beforeCollect)
+    assert.equal(await page.locator('.world-office-stats dd').nth(3).textContent(), '100 Chips')
+    await page.evaluate(() => { window.qaFailShift = false })
     await action(page, 'Chips abholen').click()
     const collected = await saved(page)
     assert.equal(collected.revision, shifted.revision + 1)
@@ -388,6 +395,13 @@ test('Casino Mania books casino shifts per venue and collects only the Club 08 v
     assert.equal(collected.guestBalance, seeded.guestBalance)
     assert.deepEqual(collected.venues[0], { ...shifted.venues[0], vault: 0 })
     assert.deepEqual(collected.venues[1], shifted.venues[1])
+    assert.equal(collected.collectReceipts.length, 1)
+    assert.equal(collected.collectReceipts[0].venueId, 'club-08')
+    assert.equal(collected.collectReceipts[0].amount, 10000)
+    assert.match(await page.locator('.world-panel-feedback').textContent(), /100 Chips.*abgeholt/)
+    await action(page, 'Chips abholen').click()
+    assert.match(await page.locator('.world-panel-feedback').textContent(), /Kein Guthaben im Tresor/)
+    assert.deepEqual(await saved(page), collected)
     await page.reload()
     await area(page, 'street').waitFor({ timeout: 20000 })
     assert.deepEqual(await saved(page), collected)
@@ -779,6 +793,65 @@ test('Casino Mania plays public Plinko and unlocks the Club 08 machine at Direct
   assert.deepEqual(errors, [])
 })
 
+test('Casino Mania unlocks the last Club 08 pads at CEO and persists a machine on pad 8', async () => {
+  const profile = mkdtempSync(join(tmpdir(), 'casino-mania-ceo-'))
+  const remote = []
+  const errors = []
+  const args = [`--user-data-dir=${profile}`, '--disable-gpu', '--disable-software-rasterizer']
+  const app = await _electron.launch({ executablePath: EXE, args })
+  try {
+    const page = await app.firstWindow()
+    watch(page, remote, errors)
+    await app.context().setOffline(true)
+    await controlShiftTicks(page)
+    await area(page, 'street', 'text').waitFor()
+    const target = (id) => page.locator(`.world-fallback [data-world-target="${id}"]`)
+    const seeded = await page.evaluate((key) => {
+      const state = window.Lucky8Save.migrateV1({ balance: 1000000, duelBalance: 32100,
+        guestBalance: 23400, tycoon: { owned: true, guests: 59 } }, (id) => id === 'slots')
+      localStorage.setItem(key, JSON.stringify(state))
+      return state
+    }, KEY)
+    await page.reload()
+    await area(page, 'street', 'text').waitFor()
+    await target('plot-08').click()
+    await area(page, 'owner', 'text').waitFor()
+    assert.equal(await page.locator('.world-fallback').getByText(/Ab CEO.*60 Besuche/).count(), 3)
+    assert.equal(await target('pad-8').count(), 0)
+    assert.deepEqual(await saved(page), seeded)
+
+    await page.evaluate(() => window.qaShiftTick())
+    const shifted = await saved(page)
+    assert.equal(shifted.revision, seeded.revision + 1)
+    assert.equal(shifted.venues[0].guests, 60)
+    assert.match(await page.locator('.world-progress').textContent(), /CEO.*60 Besuche/)
+    for (const id of ['pad-6', 'pad-7', 'pad-8']) assert.ok(await target(id).isEnabled())
+    await target('pad-8').click()
+    await page.locator('[data-world-machine="dice"]').click()
+    await page.getByRole('button', { name: /Dice bauen.*3\.300 Chips/ }).click()
+    const bought = await saved(page)
+    const slots = [...shifted.venues[0].slots]
+    slots[7] = 'dice'
+    assert.deepEqual(bought, { ...shifted, revision: shifted.revision + 1, balance: shifted.balance - 330000,
+      venues: [{ ...shifted.venues[0], slots }] })
+
+    await page.reload()
+    await area(page, 'street', 'text').waitFor()
+    await target('plot-08').click()
+    await area(page, 'owner', 'text').waitFor()
+    await target('pad-8').click()
+    await page.locator('.bounce-dice').waitFor()
+    await page.locator('#return').click()
+    assert.equal(await page.evaluate(() => document.activeElement.dataset.worldTarget), 'pad-8')
+    assert.deepEqual(await saved(page), bought)
+  } finally {
+    await app.close()
+  }
+
+  assert.deepEqual(remote, [])
+  assert.deepEqual(errors, [])
+})
+
 test('Casino Mania plays European Roulette at the public table without a Club 08 machine', async () => {
   const profile = mkdtempSync(join(tmpdir(), 'casino-mania-roulette-'))
   const remote = []
@@ -911,6 +984,48 @@ test('Casino Mania plays European Roulette at the public table without a Club 08
 
   assert.deepEqual(remote, [])
   assert.deepEqual(errors, [])
+})
+
+test('Casino Mania keeps the text target focused after buying Club 08 and a machine', async () => {
+  const profile = mkdtempSync(join(tmpdir(), 'casino-mania-build-focus-'))
+  const remote = []
+  const errors = []
+  const args = [`--user-data-dir=${profile}`, '--disable-gpu', '--disable-software-rasterizer']
+  const app = await _electron.launch({ executablePath: EXE, args })
+  try {
+    const page = await app.firstWindow()
+    watch(page, remote, errors)
+    await app.context().setOffline(true)
+    await controlShiftTicks(page)
+    await area(page, 'street', 'text').waitFor()
+    await page.evaluate((key) => {
+      const state = window.Lucky8Save.migrateV1({ balance: 2000000 }, (id) => id === 'slots')
+      localStorage.setItem(key, JSON.stringify(state))
+    }, KEY)
+    await page.reload()
+    await area(page, 'street', 'text').waitFor()
+    const target = (id) => page.locator(`.world-fallback [data-world-target="${id}"]`)
+    const focused = () => page.evaluate(() => document.activeElement.dataset.worldTarget)
+    await target('plot-08').press('Enter')
+    await buildButton(page).press('Enter')
+    assert.equal(await focused(), 'plot-08')
+    await page.keyboard.press('Enter')
+    await area(page, 'owner', 'text').waitFor()
+    await target('pad-2').press('Enter')
+    await page.locator('[data-world-machine="dice"]').press('Enter')
+    await action(page, 'Dice bauen · 3.300 Chips').press('Enter')
+    assert.equal(await focused(), 'pad-2')
+    const bought = await saved(page)
+    assert.equal(bought.balance, 170000)
+    assert.deepEqual(bought.venues[0].slots.slice(0, 2), ['slots', 'dice'])
+    await page.keyboard.press('Enter')
+    await page.locator('.bounce-dice').waitFor()
+    assert.deepEqual(await saved(page), bought)
+  } finally {
+    await app.close()
+  }
+  assert.deepEqual(errors, [])
+  assert.deepEqual(remote, [])
 })
 
 test('Casino Mania restores keyboard focus to the public station on return', async () => {

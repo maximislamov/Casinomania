@@ -22,16 +22,33 @@ overwrite the existing save.
 Before owning a business, a player with less than one chip can restore the
 original 10,000-chip bankroll from any game station.
 
-From `apps/phantos` on Windows with Node.js and npm:
+## Build and run on Windows
+
+The tested Windows source is in [draft PR #48](https://github.com/maximislamov/Casinomania/pull/48),
+not yet in `main`. Check out that PR before building (from a clone with
+GitHub CLI: `gh pr checkout 48`). With Node.js 22.12 or later and npm installed,
+run these commands from the repository root in PowerShell:
 
 ```powershell
-npm ci
-npm start
-npm run package:win
+Set-Location apps/phantos
+npm.cmd ci
+npm.cmd run package:win
 ```
 
-The portable build starts from `dist/CasinoMania-win32-x64/CasinoMania.exe`;
-keep the whole packaged folder. The current build is unsigned, has no
-installer, and opens its own native window without a browser or web server.
-The build needs Internet to fetch dependencies; running the packaged game
-does not.
+The build creates `dist/CasinoMania-win32-x64/` under `apps/phantos`. Keep
+that folder together; the EXE needs the resources next to it. The unsigned
+package is portable, not an installer. A first build needs Internet access
+for dependencies. The packaged game needs no Internet, browser or web server.
+
+From `apps/phantos`, start the package with a separate profile so it does not
+load or overwrite your regular game save:
+
+```powershell
+$exe = (Resolve-Path 'dist/CasinoMania-win32-x64/CasinoMania.exe').Path
+$profile = Join-Path $env:LOCALAPPDATA 'CasinoMania-QA\FromSource'
+$env:ELECTRON_RUN_AS_NODE = $null
+Start-Process -FilePath $exe -ArgumentList ('--user-data-dir="{0}"' -f $profile)
+```
+
+Use the same test profile path to keep test progress between launches. This
+profile is separate from both the app's default profile and the browser save.
