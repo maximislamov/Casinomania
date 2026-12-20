@@ -1111,6 +1111,12 @@ test('Casino Mania keeps the text target focused after buying Club 08 and a mach
     const page = await app.firstWindow()
     watch(page, remote, errors)
     await app.context().setOffline(true)
+    const window = await app.browserWindow(page)
+    assert.deepEqual(await window.evaluate((win) => {
+      win.setSize(360, 480)
+      win.webContents.setZoomFactor(1.5)
+      return [win.getSize(), win.webContents.getZoomFactor()]
+    }), [[360, 480], 1.5])
     await controlShiftTicks(page)
     await area(page, 'street', 'text').waitFor()
     await page.evaluate((key) => {
@@ -1121,20 +1127,64 @@ test('Casino Mania keeps the text target focused after buying Club 08 and a mach
     await area(page, 'street', 'text').waitFor()
     const target = (id) => page.locator(`.world-fallback [data-world-target="${id}"]`)
     const focused = () => page.evaluate(() => document.activeElement.dataset.worldTarget)
+    const dialog = page.locator('.world-panel[open]')
+    async function assertPanelFits(name) {
+      const layout = await dialog.evaluate((panel) => {
+        const rect = panel.getBoundingClientRect()
+        const left = rect.left + panel.clientLeft
+        const right = left + panel.clientWidth
+        const viewport = document.documentElement
+        const clipped = [...panel.querySelectorAll('button')].filter((button) => {
+          const bounds = button.getBoundingClientRect()
+          return bounds.left < left - 1 || bounds.right > right + 1
+            || button.scrollWidth > button.clientWidth + 1
+        }).map((button) => button.textContent)
+        return { viewport: viewport.clientWidth, document: viewport.scrollWidth,
+          panel: panel.clientWidth, panelScroll: panel.scrollWidth, left: rect.left, right: rect.right, clipped }
+      })
+      assert.ok(layout.left >= 0 && layout.right <= layout.viewport
+        && layout.document <= layout.viewport && layout.panelScroll <= layout.panel
+        && layout.clipped.length === 0, `${name} must fit horizontally (${JSON.stringify(layout)})`)
+    }
+    async function tabTo(selector) {
+      for (let i = 0; i < 8; i++) {
+        await page.keyboard.press('Tab')
+        if (await page.evaluate((target) => document.activeElement.matches(target), selector)) return
+      }
+      assert.fail(`Could not tab to ${selector}`)
+    }
     await target('plot-08').press('Enter')
-    await buildButton(page).press('Enter')
+    await assertPanelFits('Club purchase')
+    await tabTo('.world-panel-actions button')
+    await page.keyboard.press('Enter')
     assert.equal(await focused(), 'plot-08')
     await page.keyboard.press('Enter')
     await area(page, 'owner', 'text').waitFor()
     await target('pad-2').press('Enter')
-    await page.locator('[data-world-machine="dice"]').press('Enter')
-    await action(page, 'Dice bauen · 3.300 Chips').press('Enter')
+    await assertPanelFits('Machine offers')
+    await tabTo('[data-world-machine="dice"]')
+    await page.keyboard.press('Enter')
+    await assertPanelFits('Machine purchase')
+    await tabTo('.world-panel-actions button')
+    await page.keyboard.press('Enter')
     assert.equal(await focused(), 'pad-2')
     const bought = await saved(page)
     assert.equal(bought.balance, 170000)
     assert.deepEqual(bought.venues[0].slots.slice(0, 2), ['slots', 'dice'])
     await page.keyboard.press('Enter')
     await page.locator('.bounce-dice').waitFor()
+    assert.deepEqual(await saved(page), bought)
+    await page.locator('#return').press('Enter')
+    await area(page, 'owner', 'text').waitFor()
+    await target('office').press('Enter')
+    await assertPanelFits('Office')
+    await tabTo('.world-panel-actions button:nth-child(2)')
+    await page.keyboard.press('Enter')
+    await assertPanelFits('Staff offer')
+    assert.equal(await dialog.locator('h2').textContent(), 'Mitarbeiter einstellen')
+    await page.keyboard.press('Escape')
+    await dialog.waitFor({ state: 'hidden' })
+    assert.equal(await focused(), 'office')
     assert.deepEqual(await saved(page), bought)
   } finally {
     await app.close()
