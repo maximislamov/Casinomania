@@ -41,7 +41,7 @@
     ctx.closePath();
   }
 
-  function makeCanvasRenderer(canvas, heightForWidth, render) {
+  function makeCanvasRenderer(canvas, heightForWidth, render, minWidth = 260) {
     var ctx = canvas.getContext('2d');
     var size = { w: 300, h: 200, dpr: 1 };
     var destroyed = false;
@@ -50,7 +50,7 @@
       if (destroyed) return;
       var rect = canvas.getBoundingClientRect();
       var parentWidth = canvas.parentElement ? canvas.parentElement.clientWidth : 0;
-      var w = Math.max(260, Math.round(rect.width || parentWidth || 300));
+      var w = Math.max(minWidth, Math.round(rect.width || parentWidth || 300));
       var h = Math.round(heightForWidth(w));
       var dpr = Math.min(2, window.devicePixelRatio || 1);
       canvas.style.height = h + 'px';
@@ -352,7 +352,7 @@
       ctx.restore();
     }
 
-    renderer = makeCanvasRenderer(canvas, rouletteHeight, drawWheel);
+    renderer = makeCanvasRenderer(canvas, rouletteHeight, drawWheel, 1);
     updateControls();
 
     function lockControls(lock) {

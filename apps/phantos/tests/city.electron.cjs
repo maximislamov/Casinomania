@@ -1035,6 +1035,26 @@ test('Casino Mania keeps station controls in view at 150 percent zoom', async ()
         await page.waitForFunction((width) => document.querySelector('.bounce-plinko-canvas').width === width, narrow)
         assert.ok(await page.evaluate(fits), 'Plinko canvas must fit again after narrowing the window')
       }
+      if (id === 'roulette') {
+        const wheelSize = () => {
+          const canvas = document.querySelector('.spin-wheel-canvas')
+          const { width, height } = canvas.getBoundingClientRect()
+          const dpr = Math.min(2, devicePixelRatio || 1)
+          return { width, height, bufferWidth: canvas.width, bufferHeight: canvas.height, dpr }
+        }
+        const fits = ({ width, height, bufferWidth, bufferHeight, dpr }) =>
+          bufferWidth === Math.round(Math.round(width) * dpr)
+          && bufferHeight === Math.round(Math.round(height) * dpr)
+        const narrow = await page.evaluate(wheelSize)
+        assert.ok(narrow.width < 260 && fits(narrow), `Roulette must not stretch its narrow wheel (${JSON.stringify(narrow)})`)
+        await window.evaluate((win) => win.setSize(800, 600))
+        await page.waitForFunction((width) => document.querySelector('.spin-wheel-canvas').width > width, narrow.bufferWidth)
+        const wide = await page.evaluate(wheelSize)
+        assert.ok(wide.width >= 260 && fits(wide), `Roulette wheel must fit after widening (${JSON.stringify(wide)})`)
+        await window.evaluate((win) => win.setSize(360, 480))
+        await page.waitForFunction((width) => document.querySelector('.spin-wheel-canvas').width === width, narrow.bufferWidth)
+        assert.deepEqual(await page.evaluate(wheelSize), narrow)
+      }
       assert.equal(await page.evaluate(() => document.activeElement.id), 'return')
       await page.keyboard.press('Tab')
       assert.equal(await page.evaluate(() => document.activeElement.id), 'wager')
