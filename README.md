@@ -5,7 +5,14 @@ eines 3D-Casinos mit fiktiven Spielchips. [Die Windows-App](apps/phantos/README.
 verwendet Lucky8 3D als Referenz; Minispiele sind Stationen in derselben Welt,
 keine eigenen Programme.
 
-## Spielen und testen
+## Windows-Spieltest
+
+Der [gepruefte Windows-Entwurf #48](https://github.com/maximislamov/Casinomania/pull/48)
+ist noch nicht in `main`. Die [Windows-Anleitung](apps/phantos/README.md#build-and-run-on-windows)
+erklaert Bau und Start des portablen Pakets mit einem getrennten Testprofil.
+Es gibt noch keinen Installer.
+
+## Browser-Referenz spielen und testen
 
 Die folgenden Befehle laufen aus dem Repository-Ordner. Unter Windows kann der
 Python-Befehl je nach Installation `python` statt `python3` heissen.
