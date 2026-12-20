@@ -1261,6 +1261,10 @@
       }
     }
 
+    function fallbackButton(key) {
+      return key && [...fallbackList.querySelectorAll('button')].find((button) => button.dataset.worldTarget === key)
+    }
+
     function buildFallback() {
       const state = snapshot.tycoon
       const key = `${position.area}:${parcelVenueId()}:${buildOffer()?.price}:${rank.capacity}:${state.slots.join(',')}`
@@ -1285,7 +1289,7 @@
         return li
       }))
       if (oldFocus) {
-        const target = [...fallbackList.querySelectorAll('button')].find((button) => button.dataset.worldTarget === oldFocus)
+        const target = fallbackButton(oldFocus)
         ;(target || fallbackTitle).focus({ preventScroll: true })
       }
     }
@@ -1538,7 +1542,8 @@
       if (typeof panel.close === 'function') panel.close()
       else panel.removeAttribute('open')
       if (restore) {
-        const target = returnFocus?.isConnected && (view || fallbackList.contains(returnFocus)) ? returnFocus : view ? stage : fallbackTitle
+        const target = view ? (returnFocus?.isConnected ? returnFocus : stage)
+          : fallbackButton(returnFocus?.dataset.worldTarget) || fallbackTitle
         target.focus({ preventScroll: true })
       }
       returnFocus = undefined
@@ -1747,8 +1752,7 @@
       animation = window.requestAnimationFrame(animate)
     }
     if (focusOnEntry || options.focusTarget) {
-      const target = view ? stage : [...fallbackList.querySelectorAll('button')]
-        .find((button) => button.dataset.worldTarget === options.focusTarget) || fallbackTitle
+      const target = view ? stage : fallbackButton(options.focusTarget) || fallbackTitle
       target.focus({ preventScroll: true })
     }
 

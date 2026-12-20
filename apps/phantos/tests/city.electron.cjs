@@ -913,6 +913,48 @@ test('Casino Mania plays European Roulette at the public table without a Club 08
   assert.deepEqual(errors, [])
 })
 
+test('Casino Mania keeps the text target focused after buying Club 08 and a machine', async () => {
+  const profile = mkdtempSync(join(tmpdir(), 'casino-mania-build-focus-'))
+  const remote = []
+  const errors = []
+  const args = [`--user-data-dir=${profile}`, '--disable-gpu', '--disable-software-rasterizer']
+  const app = await _electron.launch({ executablePath: EXE, args })
+  try {
+    const page = await app.firstWindow()
+    watch(page, remote, errors)
+    await app.context().setOffline(true)
+    await controlShiftTicks(page)
+    await area(page, 'street', 'text').waitFor()
+    await page.evaluate((key) => {
+      const state = window.Lucky8Save.migrateV1({ balance: 2000000 }, (id) => id === 'slots')
+      localStorage.setItem(key, JSON.stringify(state))
+    }, KEY)
+    await page.reload()
+    await area(page, 'street', 'text').waitFor()
+    const target = (id) => page.locator(`.world-fallback [data-world-target="${id}"]`)
+    const focused = () => page.evaluate(() => document.activeElement.dataset.worldTarget)
+    await target('plot-08').press('Enter')
+    await buildButton(page).press('Enter')
+    assert.equal(await focused(), 'plot-08')
+    await page.keyboard.press('Enter')
+    await area(page, 'owner', 'text').waitFor()
+    await target('pad-2').press('Enter')
+    await page.locator('[data-world-machine="dice"]').press('Enter')
+    await action(page, 'Dice bauen · 3.300 Chips').press('Enter')
+    assert.equal(await focused(), 'pad-2')
+    const bought = await saved(page)
+    assert.equal(bought.balance, 170000)
+    assert.deepEqual(bought.venues[0].slots.slice(0, 2), ['slots', 'dice'])
+    await page.keyboard.press('Enter')
+    await page.locator('.bounce-dice').waitFor()
+    assert.deepEqual(await saved(page), bought)
+  } finally {
+    await app.close()
+  }
+  assert.deepEqual(errors, [])
+  assert.deepEqual(remote, [])
+})
+
 test('Casino Mania restores keyboard focus to the public station on return', async () => {
   const profile = mkdtempSync(join(tmpdir(), 'casino-mania-return-focus-'))
   const args = [`--user-data-dir=${profile}`, '--disable-gpu', '--disable-software-rasterizer']
