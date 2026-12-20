@@ -885,7 +885,8 @@ test('Casino Mania plays Coin Clash offline against the computer using only duel
     const page = await app.firstWindow()
     watch(page, remote, errors)
     await app.context().setOffline(true)
-    await page.addInitScript((key) => {
+    await area(page, 'street', 'text').waitFor()
+    await page.evaluate((key) => {
       const random = Crypto.prototype.getRandomValues
       Crypto.prototype.getRandomValues = function (array) {
         if (array instanceof Uint32Array && array.length === 1) { array[0] = 0; return array }
@@ -897,10 +898,7 @@ test('Casino Mania plays Coin Clash offline against the computer using only duel
         return setItem.call(this, name, value)
       }
     }, KEY)
-    await page.waitForLoadState('load')
-    await page.reload()
     const target = (id) => page.locator(`.world-fallback [data-world-target="${id}"]`)
-    await area(page, 'street', 'text').waitFor()
     await target('entrance').click()
     await area(page, 'casino', 'text').waitFor()
     await target('coin').click()
