@@ -875,6 +875,45 @@ test('Casino Mania plays European Roulette at the public table without a Club 08
   assert.deepEqual(errors, [])
 })
 
+test('Casino Mania shows the last complete station round without rewriting saved history', async () => {
+  const profile = mkdtempSync(join(tmpdir(), 'casino-mania-history-display-'))
+  const args = [`--user-data-dir=${profile}`, '--disable-gpu', '--disable-software-rasterizer']
+  const remote = []
+  const errors = []
+  const app = await _electron.launch({ executablePath: EXE, args })
+  try {
+    const page = await app.firstWindow()
+    watch(page, remote, errors)
+    await app.context().setOffline(true)
+    await area(page, 'street', 'text').waitFor()
+    const before = await page.evaluate((key) => {
+      const state = window.Lucky8Save.migrateV1({ balance: 1000000 }, () => true)
+      state.history = [
+        { id: 'slots', label: 'Missing amounts' },
+        { id: 'slots', label: 'Invalid amounts', wager: '10000', payout: -1 },
+        { id: 'slots', label: 'No wager', wager: 0, payout: 10000 },
+        { id: 'slots', wager: 10000, payout: 20000 },
+        { id: 'slots', label: 'Gueltige Runde', wager: 10000, payout: 0, extra: { source: 'windows' } },
+        { id: 'slots', label: 'Older round', wager: 20000, payout: 50000 },
+      ]
+      const raw = JSON.stringify(state, null, 2)
+      localStorage.setItem(key, raw)
+      return raw
+    }, KEY)
+    await page.reload()
+    await area(page, 'street', 'text').waitFor()
+    const target = (id) => page.locator(`.world-fallback [data-world-target="${id}"]`)
+    await target('entrance').click()
+    await target('slots').click()
+    assert.equal(await page.locator('#last-round').textContent(), 'Letzte Runde: Gueltige Runde. Einsatz 100, Auszahlung 0.')
+    assert.equal(await page.evaluate((key) => localStorage.getItem(key), KEY), before)
+  } finally {
+    await app.close()
+  }
+  assert.deepEqual(remote, [])
+  assert.deepEqual(errors, [])
+})
+
 test('Casino Mania plays Coin Clash offline against the computer using only duel wallets', async () => {
   const profile = mkdtempSync(join(tmpdir(), 'casino-mania-coin-clash-'))
   const remote = []

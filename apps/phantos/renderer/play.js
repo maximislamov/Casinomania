@@ -43,7 +43,9 @@
     byId('balance').textContent = format(duel ? duelBalance : balance)
     restartGuest.hidden = duel || !city.canRestartGuest()
     topUpDuel.hidden = !duel || city.blocked
-    const last = history.find((entry) => entry.id === id)
+    const last = history.find((entry) => entry?.id === id && typeof entry.label === 'string'
+      && Number.isSafeInteger(entry.wager) && entry.wager > 0
+      && Number.isSafeInteger(entry.payout) && entry.payout >= 0)
     byId('last-round').textContent = last ? `Letzte Runde: ${last.label}. Einsatz ${format(last.wager)}, Auszahlung ${format(last.payout)}.` : ''
   }
 
