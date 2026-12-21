@@ -270,7 +270,7 @@
     input.focus()
   })
   byId('city-world').addEventListener('keydown', (event) => {
-    if (event.target.matches('.world-fallback button[data-world-target]')) preventRepeatedEnter(event)
+    if (event.target.matches('.world-fallback button[data-world-target], .world-panel button')) preventRepeatedEnter(event)
   })
   goBack.addEventListener('keydown', preventRepeatedEnter)
   goBack.addEventListener('click', showCity)
