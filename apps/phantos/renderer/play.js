@@ -109,6 +109,8 @@
       input.disabled = city.blocked || dealt
       topUpDuel.disabled = dealt
       deal.disabled = dealt
+      hands.hidden = !dealt
+      if (!dealt) hands.textContent = ''
       for (const button of moves) button.hidden = !dealt
     }
 
@@ -120,7 +122,6 @@
       round = { wager, cards, samples: null }
       status.textContent = ''
       hands.textContent = `Du: ${cards[0]} + ${cards[1]} · Computer: ${cards[2]} + ${cards[3]}`
-      hands.hidden = false
       setDealt(true)
       moves[0].focus()
     }
