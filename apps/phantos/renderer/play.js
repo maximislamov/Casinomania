@@ -25,6 +25,7 @@
     { id: 'roulette', name: 'Roulette', type: 'Tisch', mount: window.games.roulette.mount },
     { id: 'coin', name: 'Coin Clash', type: 'Offline-Duell', mount: mountCoinClash },
     { id: 'duel', name: 'Dice Duel', type: 'Offline-Duell', mount: mountDiceDuel },
+    { id: 'gold', name: 'Gold Rush', type: 'Offline-Duell', mount: mountGoldRush },
   ]
   const machines = Object.create(tycoon.MACHINES)
   for (const { id } of stations) {
@@ -69,6 +70,17 @@
       <button type="button" data-dice-move="1">Duo · 2–16</button>
       <button type="button" data-dice-move="2">Risiko · 1–18</button>`
     return bindDuel(root, 'duel', 'diceMove')
+  }
+
+  function mountGoldRush(root) {
+    root.innerHTML = `<p>Wähle eine bis fünf Truhen. Jede Truhe enthält mit 25 % Wahrscheinlichkeit eine Falle.
+      Eine Falle kostet deine gesamte Beute. Der Computer wählt unabhängig. Mehr Gold gewinnt, bei Gleichstand gibt es den Einsatz zurück.</p>
+      <button type="button" data-gold-move="0">1 Truhe</button>
+      <button type="button" data-gold-move="1">2 Truhen</button>
+      <button type="button" data-gold-move="2">3 Truhen</button>
+      <button type="button" data-gold-move="3">4 Truhen</button>
+      <button type="button" data-gold-move="4">5 Truhen</button>`
+    return bindDuel(root, 'gold', 'goldMove')
   }
 
   function bindDuel(root, id, moveAttribute) {

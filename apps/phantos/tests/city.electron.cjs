@@ -83,10 +83,10 @@ test('Casino Mania funds Club 08 by playing in Lucky8, then plays and persists a
     await page.keyboard.press('Escape')
     await page.locator('.world-panel').waitFor({ state: 'hidden' })
     await walk(page, ['w'], 'Lucky8 betreten')
-    assert.equal(await page.locator('.world-prompt-copy p').textContent(), '6 Spiele mit Spielchips')
+    assert.equal(await page.locator('.world-prompt-copy p').textContent(), '7 Spiele mit Spielchips')
     await page.keyboard.press('e')
     await area(page, 'casino').waitFor()
-    assert.equal(await page.locator('.world-guide').textContent(), 'Lucky 7 · Dice · Plinko · Roulette · Coin Clash · Dice Duel')
+    assert.equal(await page.locator('.world-guide').textContent(), 'Lucky 7 · Dice · Plinko · Roulette · Coin Clash · Dice Duel · Gold Rush')
     await walk(page, ['w'], 'Lucky 7 spielen')
     await page.keyboard.press('e')
     await page.locator('.lucky7-spin').waitFor()
@@ -550,10 +550,10 @@ test('Casino Mania plays Dice at the public station and on a Club 08 machine', a
 
     // Public Dice station inside the 3D Lucky8 hall.
     await walk(page, ['w'], 'Lucky8 betreten')
-    assert.equal(await page.locator('.world-prompt-copy p').textContent(), '6 Spiele mit Spielchips')
+    assert.equal(await page.locator('.world-prompt-copy p').textContent(), '7 Spiele mit Spielchips')
     await page.keyboard.press('e')
     await area(page, 'casino').waitFor()
-    assert.equal(await page.locator('.world-guide').textContent(), 'Lucky 7 · Dice · Plinko · Roulette · Coin Clash · Dice Duel')
+    assert.equal(await page.locator('.world-guide').textContent(), 'Lucky 7 · Dice · Plinko · Roulette · Coin Clash · Dice Duel · Gold Rush')
     await walk(page, ['d', 'w'], 'Dice spielen')
     await page.keyboard.press('e')
     await page.locator('.bounce-dice').waitFor()
@@ -901,7 +901,7 @@ test('Casino Mania plays European Roulette at the public table without a Club 08
     await walk(page, ['w'], 'Lucky8 betreten')
     await page.keyboard.press('e')
     await area(page, 'casino').waitFor()
-    assert.equal(await page.locator('.world-guide').textContent(), 'Lucky 7 · Dice · Plinko · Roulette · Coin Clash · Dice Duel')
+    assert.equal(await page.locator('.world-guide').textContent(), 'Lucky 7 · Dice · Plinko · Roulette · Coin Clash · Dice Duel · Gold Rush')
     await walk(page, ['a', 'w'], 'Roulette spielen')
     await page.keyboard.press('e')
     await page.locator('.spin-roulette').waitFor()
@@ -1015,6 +1015,7 @@ test('Casino Mania keeps station controls in view at 150 percent zoom', async ()
       ['slots', '.lucky7-spin'], ['dice', '.bounce-roll-button'],
       ['plinko', '.bounce-play-button'], ['roulette', '.spin-spin-button'],
       ['coin', '[data-coin-side="0"]'], ['duel', '[data-dice-move="0"]'],
+      ['gold', '[data-gold-move="0"]'],
     ]
     for (const [id, primary] of stations) {
       await target(id).press('Enter')
@@ -1486,6 +1487,78 @@ test('Casino Mania plays Dice Duel at the offline 3D table with isolated duel wa
     await page.reload()
     await area(page, 'street').waitFor()
     assert.equal(await raw(), beforeReload)
+  } finally {
+    await app.close()
+  }
+  assert.deepEqual(remote, [])
+  assert.deepEqual(errors, [])
+})
+
+test('Casino Mania plays Gold Rush at the offline 3D table without changing casino chips', async () => {
+  const profile = mkdtempSync(join(tmpdir(), 'casino-mania-gold-rush-'))
+  const remote = []
+  const errors = []
+  const app = await _electron.launch({ executablePath: EXE, args: [`--user-data-dir=${profile}`] })
+  try {
+    const page = await app.firstWindow()
+    watch(page, remote, errors)
+    await app.context().setOffline(true)
+    await area(page, 'street').waitFor()
+    await page.evaluate(() => {
+      const random = Crypto.prototype.getRandomValues
+      Crypto.prototype.getRandomValues = function (array) {
+        if (array instanceof Uint32Array && array.length === 1) {
+          array[0] = (window.qaGoldSamples?.shift() ?? 0) * 4294967296
+          return array
+        }
+        return random.call(this, array)
+      }
+      const update = THREE.Scene.prototype.updateMatrixWorld
+      THREE.Scene.prototype.updateMatrixWorld = function (...args) {
+        const avatar = this.children.find((child) => child.isGroup)
+        if (avatar) window.qaGoldAvatar = [avatar.position.x, avatar.position.z]
+        return update.apply(this, args)
+      }
+    })
+    await walk(page, ['w'], 'Lucky8 betreten')
+    await page.keyboard.press('e')
+    await area(page, 'casino').waitFor()
+    const moveTo = async (key, predicate) => {
+      await page.keyboard.down(key)
+      try { await page.waitForFunction(predicate) } finally { await page.keyboard.up(key) }
+    }
+    await moveTo('d', () => window.qaGoldAvatar?.[0] >= 2.6)
+    await moveTo('w', () => window.qaGoldAvatar?.[1] <= -2.8)
+    await moveTo('d', () => window.qaGoldAvatar?.[0] >= 8.5)
+    await walk(page, ['w'], 'Gold Rush spielen')
+    await page.keyboard.press('e')
+    assert.equal(await page.locator('#station-name').textContent(), 'Gold Rush')
+    assert.equal(await page.locator('#wallet-label').textContent(), 'Deine Duellchips:')
+    assert.deepEqual(await page.locator('[data-gold-move]').allTextContents(),
+      ['1 Truhe', '2 Truhen', '3 Truhen', '4 Truhen', '5 Truhen'])
+    await page.evaluate(() => { window.qaGoldSamples = [0.3, 0.5, 0.5, 0.5, 0, 0, 0.5, 0.5] })
+    await action(page, '3 Truhen').press('Enter')
+    const won = await saved(page)
+    assert.deepEqual([won.revision, won.balance, won.duelBalance, won.guestBalance], [1, 1000000, 1010000, 990000])
+    assert.deepEqual(won.history[0], { id: 'gold', wager: 10000, payout: 20000,
+      label: 'Du: 3 (3 Gold, Alle sicher) · Computer: 2 (2 Gold, Alle sicher) · Du gewinnst!' })
+    await action(page, '1 Truhe').press('Enter')
+    const tied = await saved(page)
+    assert.deepEqual(tied, { ...won, revision: 2, history: [{ id: 'gold', wager: 10000, payout: 10000,
+      label: 'Du: 1 (0 Gold, Falle in Truhe 1) · Computer: 1 (0 Gold, Falle in Truhe 1) · Unentschieden' }, ...won.history] })
+    await page.evaluate(() => { window.qaGoldSamples = [0.9, 0, 0, 0, 0, 0, 0.5, 0.5, 0.5, 0.5, 0.5] })
+    await action(page, '5 Truhen').press('Enter')
+    const lost = await saved(page)
+    assert.deepEqual(lost, { ...tied, revision: 3, duelBalance: 1000000, guestBalance: 1000000,
+      history: [{ id: 'gold', wager: 10000, payout: 0,
+        label: 'Du: 5 (0 Gold, Falle in Truhe 1) · Computer: 5 (5 Gold, Alle sicher) · Computer gewinnt' }, ...tied.history] })
+    await page.locator('#return').press('Enter')
+    await area(page, 'casino').waitFor()
+    await page.keyboard.press('e')
+    assert.match(await page.locator('#last-round').textContent(), /Computer gewinnt/)
+    await page.reload()
+    await area(page, 'street').waitFor()
+    assert.deepEqual(await saved(page), lost)
   } finally {
     await app.close()
   }
