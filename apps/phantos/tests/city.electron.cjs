@@ -1645,7 +1645,14 @@ test('Casino Mania deals and settles 21 Blitz offline at the 3D table', async ()
     assert.equal(await hold.count(), 0)
     assert.equal(await page.locator('#wager').isEnabled(), true)
     await page.evaluate(() => { window.qaBlitzSamples = [0.99, 0.8, 0.5, 0.5] })
-    await deal.press('Enter')
+    await deal.focus()
+    await page.keyboard.down('Enter')
+    try {
+      await page.keyboard.down('Enter')
+      assert.equal(await saved(page), null, 'Held Enter must not settle the offered hand')
+    } finally {
+      await page.keyboard.up('Enter')
+    }
     assert.equal(await hands.textContent(), 'Du: 10 + 9 · Computer: 6 + 6')
     assert.equal(await hold.evaluate((button) => button === document.activeElement), true)
     assert.deepEqual(await choiceDescriptions(), ['Du: 10 + 9 · Computer: 6 + 6', 'Du: 10 + 9 · Computer: 6 + 6'],
@@ -1659,7 +1666,15 @@ test('Casino Mania deals and settles 21 Blitz offline at the 3D table', async ()
     assert.equal(await hands.textContent(), 'Du: 10 + 9 · Computer: 6 + 6')
     assert.equal(await saved(page), null)
     await page.evaluate(() => { window.qaFailSave = false; window.qaBlitzSamples = [0.99, 0.99] })
-    await hold.press('Enter')
+    await hold.focus()
+    await page.keyboard.down('Enter')
+    try {
+      await page.keyboard.down('Enter')
+      assert.equal(await hold.count(), 0, 'Held Enter must not deal another hand after settlement')
+      assert.equal(await draw.count(), 0)
+    } finally {
+      await page.keyboard.up('Enter')
+    }
     const won = await saved(page)
     assert.deepEqual([won.revision, won.balance, won.duelBalance, won.guestBalance], [1, 1000000, 1010000, 990000])
     assert.deepEqual(won.history[0], { id: 'blitz', wager: 10000, payout: 20000,

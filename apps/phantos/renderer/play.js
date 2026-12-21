@@ -96,6 +96,13 @@
     const moves = Array.from(root.querySelectorAll('[data-blitz-move]'))
     let round
 
+    // Repeating Enter must not activate the next button after focus moves.
+    for (const button of [deal, ...moves]) {
+      button.addEventListener('keydown', (event) => {
+        if (event.key === 'Enter' && event.repeat) event.preventDefault()
+      })
+    }
+
     function setDealt(dealt) {
       input.disabled = city.blocked || dealt
       topUpDuel.disabled = dealt
