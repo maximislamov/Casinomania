@@ -24,10 +24,16 @@ original 10,000-chip bankroll from any game station.
 
 ## Build and run on Windows
 
-The tested Windows source is in [draft PR #48](https://github.com/maximislamov/Casinomania/pull/48),
-not yet in `main`. Check out that PR before building (from a clone with
-GitHub CLI: `gh pr checkout 48`). With Node.js 22.12 or later and npm installed,
-run these commands from the repository root in PowerShell:
+The tested Windows playtest is in [draft PR #63](https://github.com/maximislamov/Casinomania/pull/63),
+not yet in `main`. To build that exact source, run the following from the
+repository root in PowerShell with Node.js 22.12 or later and npm installed:
+
+```powershell
+git fetch origin refs/pull/63/head
+git switch --detach 407ff5d4434e661ac543adcf672f78378cf7ac2c
+```
+
+From the checkout of that commit, build the portable package:
 
 ```powershell
 Set-Location apps/phantos
