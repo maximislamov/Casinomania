@@ -1616,6 +1616,19 @@ test('Casino Mania deals and settles 21 Blitz offline at the 3D table', async ()
     const draw = action(page, 'Ziehen')
     const hands = page.locator('[data-blitz-cards]')
     const status = page.locator('#wallet-status')
+    const session = await app.context().newCDPSession(page)
+    const { root } = await session.send('DOM.getDocument')
+    async function choiceDescriptions() {
+      const descriptions = []
+      for (const move of [0, 1]) {
+        const { nodeId } = await session.send('DOM.querySelector', {
+          nodeId: root.nodeId, selector: `[data-blitz-move="${move}"]`,
+        })
+        const { nodes } = await session.send('Accessibility.getPartialAXTree', { nodeId, fetchRelatives: false })
+        descriptions.push(nodes[0].description?.value)
+      }
+      return descriptions
+    }
     assert.equal(await hold.count(), 0)
     await page.locator('#wager').fill('0')
     await deal.press('Enter')
@@ -1635,6 +1648,8 @@ test('Casino Mania deals and settles 21 Blitz offline at the 3D table', async ()
     await deal.press('Enter')
     assert.equal(await hands.textContent(), 'Du: 10 + 9 · Computer: 6 + 6')
     assert.equal(await hold.evaluate((button) => button === document.activeElement), true)
+    assert.deepEqual(await choiceDescriptions(), ['Du: 10 + 9 · Computer: 6 + 6', 'Du: 10 + 9 · Computer: 6 + 6'],
+      'Both action buttons must expose the current hands')
     assert.equal(await page.locator('#wager').isDisabled(), true)
     assert.equal(await action(page, '10.000 Duellchips holen').isDisabled(), true)
     assert.equal(await saved(page), null)
@@ -1653,6 +1668,9 @@ test('Casino Mania deals and settles 21 Blitz offline at the 3D table', async ()
     assert.equal(await page.locator('#wager').isEnabled(), true)
     await page.evaluate(() => { window.qaBlitzSamples = [0.8, 0.7, 0.6, 0.6, 0.99, 0.99] })
     await deal.press('Enter')
+    assert.deepEqual(await choiceDescriptions(), ['Du: 9 + 8 · Computer: 7 + 7', 'Du: 9 + 8 · Computer: 7 + 7'],
+      'Both action descriptions must change on the next deal')
+    await session.detach()
     await draw.press('Enter')
     const tied = await saved(page)
     assert.deepEqual(tied, { ...won, revision: 2, history: [{ id: 'blitz', wager: 10000, payout: 10000,

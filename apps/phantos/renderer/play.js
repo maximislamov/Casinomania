@@ -88,9 +88,9 @@
     root.innerHTML = `<p>Du und der Computer erhalten je zwei offene Karten. Halte oder ziehe genau eine Karte.
       Wer näher an 21 bleibt, gewinnt. Über 21 verliert; überziehen beide, gibt es ein Unentschieden.</p>
       <button type="button" data-blitz-deal>Karten geben</button>
-      <p data-blitz-cards hidden></p>
-      <button type="button" data-blitz-move="0" hidden>Halten</button>
-      <button type="button" data-blitz-move="1" hidden>Ziehen</button>`
+      <p id="blitz-hands" data-blitz-cards hidden></p>
+      <button type="button" data-blitz-move="0" aria-describedby="blitz-hands" hidden>Halten</button>
+      <button type="button" data-blitz-move="1" aria-describedby="blitz-hands" hidden>Ziehen</button>`
     const deal = root.querySelector('[data-blitz-deal]')
     const hands = root.querySelector('[data-blitz-cards]')
     const moves = Array.from(root.querySelectorAll('[data-blitz-move]'))
