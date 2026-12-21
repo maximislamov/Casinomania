@@ -1245,21 +1245,45 @@ test('Casino Mania restores keyboard focus to the public station on return', asy
   const profile = mkdtempSync(join(tmpdir(), 'casino-mania-return-focus-'))
   const args = [`--user-data-dir=${profile}`, '--disable-gpu', '--disable-software-rasterizer']
   const app = await _electron.launch({ executablePath: EXE, args })
+  const remote = []
+  const errors = []
   try {
     const page = await app.firstWindow()
+    watch(page, remote, errors)
+    await app.context().setOffline(true)
     await area(page, 'street', 'text').waitFor()
     await page.locator('.world-fallback [data-world-target="entrance"]').press('Enter')
     await area(page, 'casino', 'text').waitFor()
+    const back = page.getByRole('button', { name: 'Zurück zur Stadt', exact: true })
     await page.locator('.world-fallback [data-world-target="coin"]').press('Enter')
     await action(page, 'Kopf').waitFor()
+    assert.equal(await back.evaluate((button) => button === document.activeElement), true)
+    const session = await app.context().newCDPSession(page)
+    const { root } = await session.send('DOM.getDocument')
+    const { nodeId } = await session.send('DOM.querySelector', { nodeId: root.nodeId, selector: '#return' })
+    const description = async () => {
+      const { nodes } = await session.send('Accessibility.getPartialAXTree', { nodeId, fetchRelatives: false })
+      return nodes[0].description?.value
+    }
+    assert.equal(await description(), 'Coin Clash', 'Focused return button must expose the active station')
     await page.keyboard.press('Enter')
     await area(page, 'casino', 'text').waitFor()
     assert.equal(await page.evaluate(() => document.activeElement.dataset.worldTarget), 'coin')
     await page.keyboard.press('Enter')
     await action(page, 'Kopf').waitFor()
+    await page.keyboard.press('Enter')
+    await area(page, 'casino', 'text').waitFor()
+    await page.locator('.world-fallback [data-world-target="dice"]').press('Enter')
+    await page.locator('.bounce-roll-button').waitFor()
+    assert.equal(await back.evaluate((button) => button === document.activeElement), true)
+    assert.equal(await description(), 'Dice', 'Description must change to the newly opened station')
+    assert.equal(await saved(page), null)
+    await session.detach()
   } finally {
     await app.close()
   }
+  assert.deepEqual(remote, [])
+  assert.deepEqual(errors, [])
 })
 
 test('Casino Mania shows the last complete station round without rewriting saved history', async () => {
