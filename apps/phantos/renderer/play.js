@@ -56,6 +56,10 @@
 
   const random = () => crypto.getRandomValues(new Uint32Array(1))[0] / 4294967296
 
+  function preventRepeatedEnter(event) {
+    if (event.key === 'Enter' && event.repeat) event.preventDefault()
+  }
+
   function mountCoinClash(root) {
     root.innerHTML = `<p>Wähle Kopf oder Zahl. Der Computer übernimmt die andere Seite und wirft die Münze.
       Wer richtig liegt, gewinnt den Pot. Duellchips zählen nicht für den Casino-Aufbau.</p>
@@ -98,9 +102,7 @@
 
     // Repeating Enter must not activate the next button after focus moves.
     for (const button of [deal, ...moves]) {
-      button.addEventListener('keydown', (event) => {
-        if (event.key === 'Enter' && event.repeat) event.preventDefault()
-      })
+      button.addEventListener('keydown', preventRepeatedEnter)
     }
 
     function setDealt(dealt) {
@@ -160,6 +162,7 @@
 
   function bindDuel(root, id, moveAttribute) {
     for (const button of root.querySelectorAll('button')) {
+      button.addEventListener('keydown', preventRepeatedEnter)
       button.onclick = () => {
         const wager = duelWager()
         if (!wager) return

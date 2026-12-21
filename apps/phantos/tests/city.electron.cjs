@@ -15,6 +15,16 @@ const action = (page, name) => page.getByRole('button', { name, exact: true })
 const buildButton = (page) => action(page, 'Club 08 bauen · 15.000 Chips')
 const saved = (page) => page.evaluate((key) => JSON.parse(localStorage.getItem(key)), KEY)
 
+async function pressAndRepeatEnter(page, button) {
+  await button.focus()
+  await page.keyboard.down('Enter')
+  try {
+    await page.keyboard.down('Enter')
+  } finally {
+    await page.keyboard.up('Enter')
+  }
+}
+
 async function walk(page, keys, caption) {
   for (const key of keys) await page.keyboard.down(key)
   try {
@@ -1359,9 +1369,9 @@ test('Casino Mania plays Coin Clash offline against the computer using only duel
     assert.equal(await status.textContent(), '')
     assert.equal(await page.getByRole('status').and(status).count(), 1, 'Empty wallet status must already be exposed')
     assert.deepEqual(await status.evaluate((node) => [node.getBoundingClientRect().height, getComputedStyle(node).marginTop]), [0, '0px'])
-    await action(page, 'Kopf').click()
+    await pressAndRepeatEnter(page, action(page, 'Kopf'))
     const won = await saved(page)
-    assert.equal(won.revision, 1)
+    assert.equal(won.revision, 1, 'Held Enter must book only one round')
     assert.equal(won.balance, 1000000)
     assert.equal(won.duelBalance, 1010000)
     assert.equal(won.guestBalance, 990000)
@@ -1453,9 +1463,9 @@ test('Casino Mania plays Dice Duel at the offline 3D table with isolated duel wa
     assert.equal(await saved(page), null)
     await page.locator('#wager').fill('100')
     await page.evaluate(() => { window.qaDuelSamples = [0.5, 0.99] })
-    await risk.press('Enter')
+    await pressAndRepeatEnter(page, risk)
     const won = await saved(page)
-    assert.deepEqual([won.revision, won.balance, won.duelBalance, won.guestBalance], [1, 1000000, 1010000, 990000])
+    assert.deepEqual([won.revision, won.balance, won.duelBalance, won.guestBalance], [1, 1000000, 1010000, 990000], 'Held Enter must book only one round')
     assert.deepEqual(won.history[0], { id: 'duel', wager: 10000, payout: 20000,
       label: 'Du: Risiko (Risiko · W18 = 18) · Computer: Duo (1 + 1 = 2) · Du gewinnst!' })
     const raw = () => page.evaluate((key) => localStorage.getItem(key), KEY)
@@ -1538,9 +1548,9 @@ test('Casino Mania plays Gold Rush at the offline 3D table without changing casi
     assert.deepEqual(await page.locator('[data-gold-move]').allTextContents(),
       ['1 Truhe', '2 Truhen', '3 Truhen', '4 Truhen', '5 Truhen'])
     await page.evaluate(() => { window.qaGoldSamples = [0.3, 0.5, 0.5, 0.5, 0, 0, 0.5, 0.5] })
-    await action(page, '3 Truhen').press('Enter')
+    await pressAndRepeatEnter(page, action(page, '3 Truhen'))
     const won = await saved(page)
-    assert.deepEqual([won.revision, won.balance, won.duelBalance, won.guestBalance], [1, 1000000, 1010000, 990000])
+    assert.deepEqual([won.revision, won.balance, won.duelBalance, won.guestBalance], [1, 1000000, 1010000, 990000], 'Held Enter must book only one round')
     assert.deepEqual(won.history[0], { id: 'gold', wager: 10000, payout: 20000,
       label: 'Du: 3 (3 Gold, Alle sicher) · Computer: 2 (2 Gold, Alle sicher) · Du gewinnst!' })
     await action(page, '1 Truhe').press('Enter')
