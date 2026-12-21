@@ -109,6 +109,22 @@ In Chrome 158 bei 1440 × 900 und emulierter Netztrennung wurden geprüft:
 3. Alter Besitzerspielstand ohne WebGL: Club 08 und sein Automat sind über
    die Textnavigation erreichbar, ohne den Bau nochmals abzubuchen.
 
+## Schmale 3D-Steuerleiste per Touch
+
+Der Test nutzt Google Chrome mit emuliertem Touch bei 320 CSS-Pixeln und
+aktivem WebGL. Er prueft die gestapelte Steuerleiste, die Bewegung beim
+Halten, den Stillstand nach Abbruch und Loslassen sowie den Eintritt in
+Lucky8 per Antippen. Spielstand und Netzwerk bleiben unveraendert.
+
+```powershell
+python prototypes/lucky8-web/build.py
+node prototypes/lucky8-web/tests/ui/m2/touch.cjs
+```
+
+`PLAYWRIGHT_CORE` kann wie oben auf eine externe Installation verweisen.
+Optional kann der Pfad zu einer gebauten Offline-HTML als erstes Argument
+uebergeben werden. Der Lauf ersetzt keinen Test auf einem echten Touchgeraet.
+
 ## Duelle und offene Prüfungen
 
 - **Ist auf `04e4521`:** Coin Clash, Dice Duel, 21 Blitz und Gold Rush sind

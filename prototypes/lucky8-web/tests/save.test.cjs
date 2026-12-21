@@ -33,6 +33,21 @@ function storage(legacy, v2 = null) {
   }
 }
 
+test('runtime history skips structurally broken rows without changing the saved history', () => {
+  const { legacy } = fixtures[0]
+  const browserRound = legacy.history[0]
+  const windowsRound = { id: 'slots', wager: 10000, payout: 250000, label: '3x7' }
+  const raw = JSON.stringify({ ...loadOrMigrate(storage(legacy), isGame).state,
+    history: [null, browserRound, { id: 4 }, windowsRound, 'broken'],
+  })
+  const disk = storage(legacy, raw)
+  const loaded = loadOrMigrate(disk, isGame)
+  assert.equal(loaded.status, 'v2')
+  assert.deepEqual(json(toRuntime(loaded.state).history), [browserRound, windowsRound])
+  assert.equal(disk.getItem(v2Key), raw)
+  assert.deepEqual(disk.writes, [])
+})
+
 for (const { name, legacy, world } of fixtures) {
   test(`imports the ${name} once, preserving progress and the v1 backup`, () => {
     const disk = storage(legacy)
@@ -67,10 +82,46 @@ test('a failed write leaves v1 intact and permits a retry', () => {
   assert.equal(loadOrMigrate(disk, isGame).status, 'migrated')
 })
 
-test('corrupt legacy data does not create a v2 save', () => {
-  const disk = storage({ balance: -1 })
-  assert.equal(loadOrMigrate(disk, isGame).status, 'empty')
+test('corrupt legacy data blocks loading instead of starting a fresh game', () => {
+  for (const raw of ['{', '{"balance":-1}']) {
+    const disk = storage(undefined)
+    disk.setItem(v1Key, raw)
+    disk.writes.length = 0
+    const result = loadOrMigrate(disk, isGame)
+    assert.equal(result.status, 'blocked')
+    assert.equal(result.state, null)
+    assert.equal(disk.getItem(v1Key), raw)
+    assert.equal(disk.getItem(v2Key), null)
+    assert.deepEqual(disk.writes, [])
+  }
+})
+
+test('no legacy or v2 save is an empty profile', () => {
+  const disk = storage(undefined)
+  const result = loadOrMigrate(disk, isGame)
+  assert.equal(result.status, 'empty')
+  assert.equal(result.state, null)
   assert.deepEqual(disk.writes, [])
+})
+
+test('existing v2 history survives a save by a build without that station', () => {
+  const olderCatalog = (id) => id === 'slots'
+  const known = { id: 'slots', wager: 10000, payout: 0, label: 'Lucky 7' }
+  const newer = { id: 'coin', wager: 10000, payout: 20000, label: 'Coin Clash', extra: { mode: 'bot' } }
+  const legacy = { balance: 1000000, history: [newer, known] }
+  const disk = storage(legacy)
+  const base = loadOrMigrate(disk, olderCatalog).state
+  assert.deepEqual(json(base.history), [known])
+
+  const existing = { ...base, history: [newer, known, null] }
+  const existingDisk = storage(legacy, JSON.stringify(existing))
+  const changed = saveRuntime(existingDisk, existing, existing.revision,
+    { ...toRuntime(existing), sound: !existing.sound }, olderCatalog)
+  assert.deepEqual(json(changed.history), [newer, known])
+  assert.equal(changed.revision, existing.revision + 1)
+  assert.deepEqual(json(loadOrMigrate(existingDisk, olderCatalog).state), json(changed))
+  assert.deepEqual(existingDisk.writes, [v2Key])
+  assert.equal(existingDisk.getItem(v1Key), JSON.stringify(legacy))
 })
 
 test('corrupt or newer v2 data is not overwritten with a legacy backup', () => {
@@ -97,6 +148,7 @@ test('buying Club 08 after import updates v2 only and survives reload', () => {
   const disk = storage({ ...fixtures[0].legacy, balance: 1500000 })
   const backup = disk.getItem(v1Key)
   const { state } = loadOrMigrate(disk, isGame)
+  state.plots[0].label = 'sentinel'
   const player = toRuntime(state)
   const bought = transact(player.tycoon, player.balance, { type: 'buy' })
   assert.equal(bought.error, null)
@@ -106,6 +158,7 @@ test('buying Club 08 after import updates v2 only and survives reload', () => {
   assert.equal(committed.revision, 1)
   assert.equal(reloaded.balance, 0)
   assert.equal(reloaded.plots[0].venueId, 'club-08')
+  assert.equal(reloaded.plots[0].label, 'sentinel')
   assert.equal(toRuntime(reloaded).tycoon.slots[0], 'slots')
   assert.equal(reloaded.duelBalance, player.duelBalance)
   assert.equal(disk.getItem(v1Key), backup)
@@ -122,6 +175,55 @@ test('saving with a stale revision or a failed write leaves the last v2 intact',
   assert.equal(saveRuntime(broken, next, next.revision, toRuntime(next), isGame), null)
   assert.equal(disk.getItem(v2Key), backup)
   assert.equal(loadOrMigrate(disk, isGame).state.balance, 15000)
+})
+
+const { world: twoVenues } = worldFixtures.cases.find(({ name }) => name === 'two-venues')
+const moveClub08 = (world) => ({
+  ...world,
+  plots: [{ id: 'plot-08', venueId: 'venue-example-2' }, { id: 'plot-example-2', venueId: 'club-08' }],
+  venues: world.venues.map((venue) => ({
+    ...venue, plotId: venue.id === 'club-08' ? 'plot-example-2' : 'plot-08',
+  })),
+})
+
+for (const hasClub08 of [false, true]) {
+  test(`a player-only save preserves a different plot-08 occupant (Club 08 owned: ${hasClub08})`, () => {
+    const legacy = fixtures[0].legacy
+    const { tycoon, ...playerData } = legacy
+    const world = moveClub08(twoVenues)
+    if (!hasClub08) {
+      world.plots[1].venueId = null
+      world.venues = world.venues.filter(({ id }) => id !== 'club-08')
+    }
+    const disk = storage(legacy, JSON.stringify({ ...playerData, ...world, schemaVersion: 2 }))
+    const { state } = loadOrMigrate(disk, isGame)
+    const player = toRuntime(state)
+    const changed = saveRuntime(disk, state, state.revision, { ...player, sound: !player.sound }, isGame)
+    assert.ok(changed)
+    const reloaded = loadOrMigrate(disk, isGame).state
+    assert.deepEqual(json(readWorld(reloaded)), { ...world, revision: world.revision + 1 })
+    assert.equal(reloaded.sound, !player.sound)
+    assert.equal(reloaded.duelBalance, player.duelBalance)
+    assert.deepEqual(disk.writes, [v2Key])
+  })
+}
+
+test('a legacy purchase cannot replace an occupied plot', () => {
+  const legacy = fixtures[0].legacy
+  const { tycoon, ...playerData } = legacy
+  const initial = JSON.stringify({ ...playerData, ...twoVenues, schemaVersion: 2,
+    balance: 1500000, plots: [{ id: 'plot-08', venueId: 'venue-example-2' }],
+    venues: [{ ...twoVenues.venues.find(({ id }) => id === 'venue-example-2'), plotId: 'plot-08' }],
+  })
+  const disk = storage(legacy, initial)
+  const { state } = loadOrMigrate(disk, isGame)
+  const player = toRuntime(state)
+  const bought = transact(player.tycoon, player.balance, { type: 'buy' })
+  assert.equal(bought.error, null)
+  assert.equal(saveRuntime(disk, state, state.revision,
+    { ...player, balance: bought.balance, tycoon: bought.state }, isGame), null)
+  assert.equal(disk.getItem(v2Key), initial)
+  assert.deepEqual(disk.writes, [])
 })
 
 for (const { name, world } of worldFixtures.cases) {
