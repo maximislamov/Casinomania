@@ -83,10 +83,10 @@ test('Casino Mania funds Club 08 by playing in Lucky8, then plays and persists a
     await page.keyboard.press('Escape')
     await page.locator('.world-panel').waitFor({ state: 'hidden' })
     await walk(page, ['w'], 'Lucky8 betreten')
-    assert.equal(await page.locator('.world-prompt-copy p').textContent(), '5 Spiele mit Spielchips')
+    assert.equal(await page.locator('.world-prompt-copy p').textContent(), '6 Spiele mit Spielchips')
     await page.keyboard.press('e')
     await area(page, 'casino').waitFor()
-    assert.equal(await page.locator('.world-guide').textContent(), 'Lucky 7 · Dice · Plinko · Roulette · Coin Clash')
+    assert.equal(await page.locator('.world-guide').textContent(), 'Lucky 7 · Dice · Plinko · Roulette · Coin Clash · Dice Duel')
     await walk(page, ['w'], 'Lucky 7 spielen')
     await page.keyboard.press('e')
     await page.locator('.lucky7-spin').waitFor()
@@ -550,10 +550,10 @@ test('Casino Mania plays Dice at the public station and on a Club 08 machine', a
 
     // Public Dice station inside the 3D Lucky8 hall.
     await walk(page, ['w'], 'Lucky8 betreten')
-    assert.equal(await page.locator('.world-prompt-copy p').textContent(), '5 Spiele mit Spielchips')
+    assert.equal(await page.locator('.world-prompt-copy p').textContent(), '6 Spiele mit Spielchips')
     await page.keyboard.press('e')
     await area(page, 'casino').waitFor()
-    assert.equal(await page.locator('.world-guide').textContent(), 'Lucky 7 · Dice · Plinko · Roulette · Coin Clash')
+    assert.equal(await page.locator('.world-guide').textContent(), 'Lucky 7 · Dice · Plinko · Roulette · Coin Clash · Dice Duel')
     await walk(page, ['d', 'w'], 'Dice spielen')
     await page.keyboard.press('e')
     await page.locator('.bounce-dice').waitFor()
@@ -901,7 +901,7 @@ test('Casino Mania plays European Roulette at the public table without a Club 08
     await walk(page, ['w'], 'Lucky8 betreten')
     await page.keyboard.press('e')
     await area(page, 'casino').waitFor()
-    assert.equal(await page.locator('.world-guide').textContent(), 'Lucky 7 · Dice · Plinko · Roulette · Coin Clash')
+    assert.equal(await page.locator('.world-guide').textContent(), 'Lucky 7 · Dice · Plinko · Roulette · Coin Clash · Dice Duel')
     await walk(page, ['a', 'w'], 'Roulette spielen')
     await page.keyboard.press('e')
     await page.locator('.spin-roulette').waitFor()
@@ -1014,7 +1014,7 @@ test('Casino Mania keeps station controls in view at 150 percent zoom', async ()
     const stations = [
       ['slots', '.lucky7-spin'], ['dice', '.bounce-roll-button'],
       ['plinko', '.bounce-play-button'], ['roulette', '.spin-spin-button'],
-      ['coin', '[data-coin-side="0"]'],
+      ['coin', '[data-coin-side="0"]'], ['duel', '[data-dice-move="0"]'],
     ]
     for (const [id, primary] of stations) {
       await target(id).press('Enter')
@@ -1390,6 +1390,102 @@ test('Casino Mania plays Coin Clash offline against the computer using only duel
     assert.equal(await page.locator('#wallet-label').textContent(), 'Deine Spielchips:')
     assert.equal((await page.locator('#balance').textContent()).trim(), '10.000')
     assert.equal(await page.locator('#top-up-duel').isVisible(), false)
+  } finally {
+    await app.close()
+  }
+  assert.deepEqual(remote, [])
+  assert.deepEqual(errors, [])
+})
+
+test('Casino Mania plays Dice Duel at the offline 3D table with isolated duel wallets', async () => {
+  const profile = mkdtempSync(join(tmpdir(), 'casino-mania-dice-duel-'))
+  const remote = []
+  const errors = []
+  const app = await _electron.launch({ executablePath: EXE, args: [`--user-data-dir=${profile}`] })
+  try {
+    const page = await app.firstWindow()
+    watch(page, remote, errors)
+    await app.context().setOffline(true)
+    await area(page, 'street').waitFor()
+    await page.evaluate((key) => {
+      const random = Crypto.prototype.getRandomValues
+      Crypto.prototype.getRandomValues = function (array) {
+        if (array instanceof Uint32Array && array.length === 1) {
+          array[0] = (window.qaDuelSamples?.shift() ?? 0) * 4294967296
+          return array
+        }
+        return random.call(this, array)
+      }
+      const setItem = Storage.prototype.setItem
+      Storage.prototype.setItem = function (name, value) {
+        if (name === key && window.qaFailSave) throw new DOMException('QA write failure', 'QuotaExceededError')
+        return setItem.call(this, name, value)
+      }
+      const update = THREE.Scene.prototype.updateMatrixWorld
+      THREE.Scene.prototype.updateMatrixWorld = function (...args) {
+        const avatar = this.children.find((child) => child.isGroup)
+        if (avatar) window.qaDuelAvatar = [avatar.position.x, avatar.position.z]
+        return update.apply(this, args)
+      }
+    }, KEY)
+    await walk(page, ['w'], 'Lucky8 betreten')
+    await page.keyboard.press('e')
+    await area(page, 'casino').waitFor()
+    const moveTo = async (key, predicate) => {
+      await page.keyboard.down(key)
+      try { await page.waitForFunction(predicate) } finally { await page.keyboard.up(key) }
+    }
+    await moveTo('d', () => window.qaDuelAvatar?.[0] >= 2.6)
+    await moveTo('w', () => window.qaDuelAvatar?.[1] <= -3)
+    await walk(page, ['a', 'w'], 'Dice Duel spielen')
+    await page.keyboard.press('e')
+    assert.equal(await page.locator('#station-name').textContent(), 'Dice Duel')
+    assert.equal(await page.locator('#wallet-label').textContent(), 'Deine Duellchips:')
+    assert.deepEqual(await page.locator('[data-dice-move]').allTextContents(), ['Sicher · 7–12', 'Duo · 2–16', 'Risiko · 1–18'])
+    const status = page.locator('#wallet-status')
+    const safe = page.locator('[data-dice-move="0"]')
+    const risk = page.locator('[data-dice-move="2"]')
+    await page.locator('#wager').fill('0')
+    await risk.press('Enter')
+    assert.match(await status.textContent(), /ganzen Einsatz/)
+    assert.equal(await saved(page), null)
+    await page.locator('#wager').fill('100')
+    await page.evaluate(() => { window.qaDuelSamples = [0.5, 0.99] })
+    await risk.press('Enter')
+    const won = await saved(page)
+    assert.deepEqual([won.revision, won.balance, won.duelBalance, won.guestBalance], [1, 1000000, 1010000, 990000])
+    assert.deepEqual(won.history[0], { id: 'duel', wager: 10000, payout: 20000,
+      label: 'Du: Risiko (Risiko · W18 = 18) · Computer: Duo (1 + 1 = 2) · Du gewinnst!' })
+    const raw = () => page.evaluate((key) => localStorage.getItem(key), KEY)
+    const beforeFailure = await raw()
+    await page.evaluate(() => { window.qaFailSave = true })
+    await safe.press('Enter')
+    assert.match(await status.textContent(), /nicht gespeichert/)
+    assert.equal(await raw(), beforeFailure)
+    assert.equal((await page.locator('#balance').textContent()).trim(), '10.100')
+    await page.evaluate(() => { window.qaFailSave = false })
+    await safe.press('Enter')
+    const tied = await saved(page)
+    assert.deepEqual(tied, { ...won, revision: 2, history: [{ id: 'duel', wager: 10000, payout: 10000,
+      label: 'Du: Sicher (6 + 1 = 7) · Computer: Sicher (6 + 1 = 7) · Unentschieden' }, ...won.history] })
+    await page.evaluate(() => { window.qaDuelSamples = [0.75, 0, 0, 0.75] })
+    await safe.press('Enter')
+    const lost = await saved(page)
+    assert.deepEqual(lost, { ...tied, revision: 3, duelBalance: 1000000, guestBalance: 1000000,
+      history: [{ id: 'duel', wager: 10000, payout: 0,
+        label: 'Du: Sicher (6 + 1 = 7) · Computer: Risiko (Risiko · W18 = 14) · Computer gewinnt' }, ...tied.history] })
+    await action(page, '10.000 Duellchips holen').press('Enter')
+    const toppedUp = await saved(page)
+    assert.deepEqual(toppedUp, { ...lost, revision: 4, duelBalance: 2000000 })
+    await page.locator('#return').press('Enter')
+    await area(page, 'casino').waitFor()
+    assert.equal(await page.evaluate(() => document.activeElement.matches('.world-stage')), true)
+    await page.keyboard.press('e')
+    assert.match(await page.locator('#last-round').textContent(), /Computer gewinnt/)
+    const beforeReload = await raw()
+    await page.reload()
+    await area(page, 'street').waitFor()
+    assert.equal(await raw(), beforeReload)
   } finally {
     await app.close()
   }

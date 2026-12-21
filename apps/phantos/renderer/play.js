@@ -7,6 +7,7 @@
   const goBack = byId('return')
   const restartGuest = byId('restart-guest')
   const topUpDuel = byId('top-up-duel')
+  const { isDuel } = window.CasinoManiaCity
   const city = window.CasinoManiaCity.open()
   const unavailable = 'Der Spielstand ist nicht verfügbar und wird nicht überschrieben.'
   const notice = byId('save-notice')
@@ -23,6 +24,7 @@
     { id: 'plinko', name: 'Plinko', type: 'Automat', mount: window.games.plinko.mount },
     { id: 'roulette', name: 'Roulette', type: 'Tisch', mount: window.games.roulette.mount },
     { id: 'coin', name: 'Coin Clash', type: 'Offline-Duell', mount: mountCoinClash },
+    { id: 'duel', name: 'Dice Duel', type: 'Offline-Duell', mount: mountDiceDuel },
   ]
   const machines = Object.create(tycoon.MACHINES)
   for (const { id } of stations) {
@@ -39,7 +41,7 @@
 
   function render(id) {
     const { balance, duelBalance, history } = city.read()
-    const duel = id === 'coin'
+    const duel = isDuel(id)
     byId('wallet-label').textContent = duel ? 'Deine Duellchips:' : 'Deine Spielchips:'
     byId('balance').textContent = format(duel ? duelBalance : balance)
     restartGuest.hidden = duel || !city.canRestartGuest()
@@ -57,7 +59,20 @@
       Wer richtig liegt, gewinnt den Pot. Duellchips zählen nicht für den Casino-Aufbau.</p>
       <button type="button" data-coin-side="0">Kopf</button>
       <button type="button" data-coin-side="1">Zahl</button>`
-    for (const button of root.querySelectorAll('[data-coin-side]')) {
+    return bindDuel(root, 'coin', 'coinSide')
+  }
+
+  function mountDiceDuel(root) {
+    root.innerHTML = `<p>Wähle deinen Würfelmix. Sicher: 6 Punkte plus ein W6. Duo: zwei W8. Risiko: ein W18.
+      Der Computer wählt unabhängig eine der drei Varianten. Die höhere Summe gewinnt; bei Gleichstand erhält jeder seinen Einsatz zurück.</p>
+      <button type="button" data-dice-move="0">Sicher · 7–12</button>
+      <button type="button" data-dice-move="1">Duo · 2–16</button>
+      <button type="button" data-dice-move="2">Risiko · 1–18</button>`
+    return bindDuel(root, 'duel', 'diceMove')
+  }
+
+  function bindDuel(root, id, moveAttribute) {
+    for (const button of root.querySelectorAll('button')) {
       button.onclick = () => {
         const chips = input.valueAsNumber
         if (!Number.isInteger(chips) || chips < 1 || chips > 10000) {
@@ -69,9 +84,9 @@
           status.textContent = 'Nicht genug Duellchips.'
           return
         }
-        const label = city.settleCoinClash(wager, Number(button.dataset.coinSide), random)
+        const label = city.settleDuel(id, wager, Number(button.dataset[moveAttribute]), random)
         status.textContent = label || 'Die Runde wurde nicht gespeichert. Es wurden keine Chips gebucht.'
-        if (label) render('coin')
+        if (label) render(id)
       }
     }
     return () => root.replaceChildren()
@@ -153,12 +168,12 @@
   }
 
   topUpDuel.addEventListener('click', () => {
-    if (stationId !== 'coin') return
+    if (!isDuel(stationId)) return
     if (!city.topUpDuel()) {
       status.textContent = 'Die Duellchips wurden nicht gespeichert.'
       return
     }
-    render('coin')
+    render(stationId)
     status.textContent = '10.000 Duellchips erhalten.'
     input.focus()
   })

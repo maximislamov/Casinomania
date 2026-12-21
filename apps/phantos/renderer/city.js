@@ -6,7 +6,9 @@
   const property = window.Lucky8Property
   const operations = window.Lucky8Operations
   const shifts = window.Lucky8Shifts
-  const isGame = (id) => id === 'slots' || id === 'dice' || id === 'plinko' || id === 'roulette' || id === 'coin'
+  const isDuel = (id) => id === 'coin' || id === 'duel'
+  const isGame = (id) => id === 'slots' || id === 'dice' || id === 'plinko' || id === 'roulette' || isDuel(id)
+  const diceChoices = Object.freeze(['Sicher', 'Duo', 'Risiko'])
   const KEY = 'casino-mania.city.v2'
   const PREVIOUS_WALLET = 'phantos.wallet.v1'
   const START_CHIPS = 1000000
@@ -79,19 +81,22 @@
     function restartGuest() {
       return canRestartGuest() && persistWorld({ ...world, balance: START_CHIPS })
     }
-    function settleCoinClash(wager, side, rng) {
-      if (blocked || !Number.isSafeInteger(wager) || wager <= 0 || wager > 1000000
-        || wager > world.duelBalance || (side !== 0 && side !== 1)) return null
+    function settleDuel(id, wager, move, rng) {
+      if (blocked || !isDuel(id) || !Number.isSafeInteger(wager) || wager <= 0 || wager > 1000000
+        || wager > world.duelBalance || !Number.isInteger(move) || move < 0 || move > (id === 'coin' ? 1 : 2)) return null
+      const bot = id === 'duel' ? Math.floor(rng() * diceChoices.length) : 0
       const samples = Array.from({ length: 10 }, () => rng())
-      const { results, winner, multipliers } = window.Lucky8Duels.resolve('coin', [side, 0], [], samples)
+      const { results, winner, multipliers } = window.Lucky8Duels.resolve(id, [move, bot], [], samples)
       const payout = wager * multipliers[0]
       const duelBalance = world.duelBalance - wager + payout
       const reserve = world.guestBalance < wager ? world.guestBalance + START_CHIPS : world.guestBalance
       const guestBalance = reserve - wager + wager * multipliers[1]
       if (!Number.isSafeInteger(duelBalance) || !Number.isSafeInteger(guestBalance)) return null
-      const label = `${results[0].detail} · ${winner === 0 ? 'Du gewinnst!' : 'Computer gewinnt'}`
-      const history = [{ id: 'coin', wager, payout, label }, ...read().history].slice(0, 50)
-      return persistWorld({ ...world, duelBalance, guestBalance, history }) ? label : null
+      const outcome = winner === 0 ? 'Du gewinnst!' : winner === 1 ? 'Computer gewinnt' : 'Unentschieden'
+      const detail = id === 'coin' ? results[0].detail
+        : `Du: ${diceChoices[move]} (${results[0].detail} = ${results[0].points}) · Computer: ${diceChoices[bot]} (${results[1].detail} = ${results[1].points})`
+      const history = [{ id, wager, payout, label: `${detail} · ${outcome}` }, ...read().history].slice(0, 50)
+      return persistWorld({ ...world, duelBalance, guestBalance, history }) ? history[0].label : null
     }
     function topUpDuel() {
       const duelBalance = world.duelBalance + START_CHIPS
@@ -99,7 +104,7 @@
     }
     function settle(id, wager, multiplier, label) {
       const player = read()
-      if (id === 'coin' || !isGame(id) || !Number.isSafeInteger(wager) || wager <= 0 || wager > player.balance
+      if (isDuel(id) || !isGame(id) || !Number.isSafeInteger(wager) || wager <= 0 || wager > player.balance
         || !Number.isFinite(multiplier) || multiplier < 0 || typeof label !== 'string') return false
       const payout = Math.round(wager * multiplier)
       const balance = player.balance - wager + payout
@@ -108,7 +113,7 @@
       return persistWorld({ ...world, balance, history })
     }
     return {
-      blocked, read, dispatch, act, settle, shift, canRestartGuest, restartGuest, settleCoinClash, topUpDuel,
+      blocked, read, dispatch, act, settle, shift, canRestartGuest, restartGuest, settleDuel, topUpDuel,
       readWorld() {
         const offers = property.offers(world)
         return {
@@ -120,5 +125,5 @@
     }
   }
 
-  window.CasinoManiaCity = Object.freeze({ open })
+  window.CasinoManiaCity = Object.freeze({ open, isDuel })
 })()
