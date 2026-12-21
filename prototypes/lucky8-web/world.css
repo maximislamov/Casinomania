@@ -781,6 +781,17 @@
   }
 }
 
+@media (max-width: 320px) {
+  #lucky-world .world-command {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  #lucky-world .world-controls {
+    border-right: 0;
+    border-bottom: 1px solid var(--world-line);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   #lucky-world *,
   #lucky-world *::before,
