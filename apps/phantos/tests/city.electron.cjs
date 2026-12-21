@@ -1101,6 +1101,54 @@ test('Casino Mania keeps station controls in view at 150 percent zoom', async ()
   assert.deepEqual(errors, [])
 })
 
+test('Casino Mania keeps 3D interaction controls readable in a narrow window', async () => {
+  const profile = mkdtempSync(join(tmpdir(), 'casino-mania-narrow-world-'))
+  const remote = []
+  const errors = []
+  const app = await _electron.launch({ executablePath: EXE, args: [`--user-data-dir=${profile}`] })
+  try {
+    const page = await app.firstWindow()
+    watch(page, remote, errors)
+    await app.context().setOffline(true)
+    await area(page, 'street').waitFor()
+    const window = await app.browserWindow(page)
+    assert.deepEqual(await window.evaluate((win) => {
+      win.setSize(360, 480)
+      win.webContents.setZoomFactor(1.5)
+      return [win.getSize(), win.webContents.getZoomFactor()]
+    }), [[360, 480], 1.5])
+    const stage = page.locator('.world-stage')
+    const interact = page.locator('[data-world-interact]')
+    await stage.focus()
+    await walk(page, ['w'], 'Lucky8 betreten')
+    const layout = () => page.locator('.world-command').evaluate((command) => {
+      const box = (selector) => {
+        const rect = command.querySelector(selector).getBoundingClientRect()
+        return { left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom, width: rect.width }
+      }
+      return { width: command.clientWidth, scroll: command.scrollWidth,
+        controls: box('.world-controls'), prompt: box('.world-prompt'), button: box('.world-interact') }
+    })
+    const narrow = await layout()
+    assert.ok(narrow.prompt.top >= narrow.controls.bottom - 1 && narrow.button.width >= 100
+      && narrow.scroll <= narrow.width + 1, `Narrow interaction must fit beneath movement controls (${JSON.stringify(narrow)})`)
+    await window.evaluate((win) => win.setSize(800, 600))
+    await page.waitForFunction(() => !matchMedia('(max-width: 320px)').matches)
+    const wide = await layout()
+    assert.ok(wide.prompt.left >= wide.controls.right - 1 && Math.abs(wide.prompt.top - wide.controls.top) <= 1,
+      `Wide interaction must stay alongside movement controls (${JSON.stringify(wide)})`)
+    await window.evaluate((win) => win.setSize(360, 480))
+    await page.waitForFunction(() => matchMedia('(max-width: 320px)').matches)
+    await interact.click()
+    await area(page, 'casino').waitFor()
+    assert.equal(await saved(page), null)
+  } finally {
+    await app.close()
+  }
+  assert.deepEqual(remote, [])
+  assert.deepEqual(errors, [])
+})
+
 test('Casino Mania keeps the text target focused after buying Club 08 and a machine', async () => {
   const profile = mkdtempSync(join(tmpdir(), 'casino-mania-build-focus-'))
   const remote = []
