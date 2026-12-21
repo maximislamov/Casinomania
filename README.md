@@ -1,10 +1,18 @@
 # Casinomania
 
-Ziel: ein begehbares 3D-Casino mit Spielgeld, in dem man vom Gast zum Betreiber
-und CEO des eigenen Casinos aufsteigt. Lucky8 3D ist der aktuell spielbare
-Browser-Prototyp und die Referenz fuer die weitere Entwicklung.
+Casino Mania ist ein eigenstaendiges PC-Aufbauspiel: vom Gast zum Betreiber
+eines 3D-Casinos mit fiktiven Spielchips. [Die Windows-App](apps/phantos/README.md)
+verwendet Lucky8 3D als Referenz; Minispiele sind Stationen in derselben Welt,
+keine eigenen Programme.
 
-## Spielen und testen
+## Windows-Spieltest
+
+Der [gepruefte Windows-Spieltest #81](https://github.com/maximislamov/Casinomania/pull/81)
+ist noch nicht in `main`. Die [Windows-Anleitung](apps/phantos/README.md#build-and-run-on-windows)
+erklaert Bau und Start des portablen Pakets mit einem getrennten Testprofil.
+Es gibt noch keinen Installer.
+
+## Browser-Referenz spielen und testen
 
 Die folgenden Befehle laufen aus dem Repository-Ordner. Unter Windows kann der
 Python-Befehl je nach Installation `python` statt `python3` heissen.
