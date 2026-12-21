@@ -268,6 +268,10 @@
     status.textContent = '10.000 Chips Startkapital.'
     input.focus()
   })
+  byId('city-world').addEventListener('keydown', (event) => {
+    if (event.target.matches('.world-fallback button[data-world-target]')) preventRepeatedEnter(event)
+  })
+  goBack.addEventListener('keydown', preventRepeatedEnter)
   goBack.addEventListener('click', showCity)
   showCity()
   let shiftActive = true
