@@ -44,6 +44,7 @@ const tycoon = window.Lucky8Tycoon
 const saveDomain = window.Lucky8Save
 const property = window.Lucky8Property
 const operations = window.Lucky8Operations
+const shifts = window.Lucky8Shifts
 const START_CHIPS = 1000000 // Existing wallet uses hundredths of a chip.
 const isGame = (id) => Object.hasOwn(catalog, id)
 const storage = {
@@ -58,11 +59,13 @@ function randomSample() {
 let state
 let worldSave
 let savedRevision
+let saveBlocked
 function loadState() {
   const { state: loaded, status } = saveDomain.loadOrMigrate(storage, isGame)
   worldSave = loaded ?? saveDomain.migrateV1({ balance: START_CHIPS }, isGame)
   state = saveDomain.toRuntime(worldSave)
   savedRevision = status === 'v2' || status === 'migrated' ? worldSave.revision : null
+  saveBlocked = status === 'blocked' || status === 'unavailable'
   $('#save-warning').hidden = status === 'empty' || savedRevision !== null
 }
 loadState()
@@ -89,7 +92,7 @@ function displayBalance() {
 }
 
 function save(next = state, previous = worldSave) {
-  const written = saveDomain.saveRuntime(storage, previous, savedRevision, next, isGame)
+  const written = !saveBlocked && saveDomain.saveRuntime(storage, previous, savedRevision, next, isGame)
   $('#save-warning').hidden = !!written
   if (written) {
     state = next
@@ -260,6 +263,8 @@ function showLobby() {
 
 function showHistory() {
   const content = state.history
+    .filter((entry) => entry && typeof entry.id === 'string' && isGame(entry.id)
+      && [entry.time, entry.stake, entry.net].every(Number.isFinite))
     .map(({ id, time, stake, net }) => {
       const date = new Date(time).toLocaleString('de-DE', {
         day: '2-digit',
@@ -312,12 +317,14 @@ function showGame(id) {
   const walletKey = session.multiplayer ? 'duelBalance' : 'balance'
   function setBet(value) {
     if (session.wager || session.fixedBet) return
-    state.bet = Math.min(10000, Math.max(1, Math.round(Number(value)) || 1))
-    input.value = state.bet
+    const bet = Math.min(10000, Math.max(1, Math.round(Number(value)) || 1))
+    const changed = bet !== worldSave.bet
+    state.bet = bet
+    input.value = bet
     stake
       .querySelectorAll('[data-value]')
-      .forEach((b) => b.classList.toggle('chosen', Number(b.dataset.value) === state.bet))
-    save()
+      .forEach((b) => b.classList.toggle('chosen', Number(b.dataset.value) === bet))
+    if (changed) save()
   }
   function lock(playing) {
     stake.querySelectorAll('[data-value],[data-factor],input').forEach((el) => (el.disabled = playing || !!session.fixedBet))
@@ -465,10 +472,19 @@ function dispatch(command) {
 
 function showWorld() {
   worldView = window.Lucky8World.mount(main, {
-    games: Object.entries(catalog).map(([id, game]) => ({ id, name: game.name, type: game.type })),
+    games: Object.entries(catalog).map(([id, game]) => ({
+      id, name: game.name, type: game.type, usesDuelChips: game.type === 'Multiplayer',
+    })),
     tycoon,
     read: () => ({ balance: state.balance, tycoon: state.tycoon }),
-    readWorld: () => ({ ...saveDomain.readWorld(worldSave), offers: property.offers(worldSave) }),
+    readWorld() {
+      const offers = property.offers(worldSave)
+      return {
+        ...saveDomain.readWorld(worldSave),
+        offers: saveBlocked ? offers.map((offer) => offer.reason === 'PLOT_OCCUPIED' ? offer
+          : { ...offer, enabled: false, reason: 'SAVE_BLOCKED' }) : offers,
+      }
+    },
     dispatch,
     act(action) {
       if (action?.type === 'buy') {
@@ -573,9 +589,10 @@ document.addEventListener('click', (e) => {
   } else if (data.slide !== undefined) showSlide(Number(data.slide))
   else if (data.heart) {
     const id = data.heart
-    if (state.favorites.includes(id)) state.favorites = state.favorites.filter((item) => item !== id)
-    else state.favorites.push(id)
-    save()
+    const favorites = state.favorites.includes(id)
+      ? state.favorites.filter((item) => item !== id)
+      : [...state.favorites, id]
+    if (!save({ ...state, favorites })) return
     sound('pop')
     if (page === 'favorites') renderGrid()
     else button.setAttribute('aria-pressed', state.favorites.includes(id))
@@ -590,9 +607,8 @@ modal.addEventListener('click', (e) => {
     modal.close()
 })
 $('#sound').onclick = () => {
-  state.sound = !state.sound
+  if (!save({ ...state, sound: !state.sound })) return
   syncSound()
-  save()
   sound('pop')
 }
 $('#profile').onclick = () =>
@@ -623,8 +639,11 @@ syncSound()
 const invitation = /^#(coin|duel|blitz|gold)-([A-Z2-9]{6})$/.exec(location.hash)
 openPage(invitation ? invitation[1] : 'world')
 window.setInterval(() => {
-  if (document.hidden || !state.tycoon.owned) return
-  const round = tycoon.shift(state.tycoon, randomSample)
-  if (!round.served.length) return
-  if (save({ ...state, tycoon: round.state })) worldView?.refresh(round)
+  if (document.hidden) return
+  const next = shifts.step(worldSave, randomSample)
+  if (!next.rounds.length) return
+  const legacyRound = next.rounds.find(({ venueId }) => venueId === saveDomain.LEGACY_VENUE)
+  if (save({ ...state, tycoon: saveDomain.toRuntime(next.world).tycoon }, next.world)) {
+    worldView?.refresh(legacyRound)
+  }
 }, tycoon.SHIFT_MS)
