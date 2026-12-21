@@ -4,6 +4,39 @@ Ziel: ein begehbares 3D-Casino mit Spielgeld, in dem man vom Gast zum Betreiber
 und CEO des eigenen Casinos aufsteigt. Lucky8 3D ist der aktuell spielbare
 Browser-Prototyp und die Referenz fuer die weitere Entwicklung.
 
+## Windows-Spieltest
+
+Der portable [Windows-Spieltest #86](https://github.com/maximislamov/Casinomania/pull/86)
+ist ein separat nachvollziehbarer Entwurf und noch nicht in `main`. Casino Mania
+ist ein einziges Spiel: Die Tische und die vier Offline-Duelle gegen den
+Computer stehen in derselben Lucky8-Halle. Einsaetze verwenden fiktive Chips;
+Duellchips sind vom Casino-Aufbau getrennt.
+
+In einem frischen Klon mit Node.js 22.12 oder neuer den geprueften Stand in
+PowerShell auschecken und bauen:
+
+```powershell
+git fetch origin refs/pull/86/head
+git switch --detach 2fd0add32ba9c743c0cdd33e2a4764f87a3e0a14
+Set-Location apps/phantos
+npm.cmd ci
+npm.cmd run package:win
+```
+
+Das Paket benoetigt beim Spielen kein Internet. Behalte den Ordner
+`dist/CasinoMania-win32-x64` zusammen; es gibt noch keinen Installer. Starte
+es mit einem separaten Testprofil statt mit deinem normalen Spielstand:
+
+```powershell
+$exe = (Resolve-Path 'dist/CasinoMania-win32-x64/CasinoMania.exe').Path
+$profile = Join-Path $env:LOCALAPPDATA 'CasinoMania-QA\FromSource'
+$env:ELECTRON_RUN_AS_NODE = $null
+Start-Process -FilePath $exe -ArgumentList ('--user-data-dir="{0}"' -f $profile)
+```
+
+Im Buero von Club 08 oeffnet gehaltenes Enter das Personalangebot, ohne
+es zu bestaetigen. Erst ein getrennter Tastendruck bestaetigt den Kauf.
+
 ## Spielen und testen
 
 Die folgenden Befehle laufen aus dem Repository-Ordner. Unter Windows kann der
