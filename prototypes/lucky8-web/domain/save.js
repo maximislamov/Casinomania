@@ -7,6 +7,7 @@
   const LEGACY_PLOT = 'plot-08'
   const LEGACY_VENUE = 'club-08'
   const isRecord = (value) => value !== null && typeof value === 'object' && !Array.isArray(value)
+  const isHistoryEntry = (entry) => isRecord(entry) && typeof entry.id === 'string'
   const isWallet = (value) => Number.isSafeInteger(value) && value >= 0
   const copy = (value) => JSON.parse(JSON.stringify(value))
 
@@ -43,7 +44,7 @@
       bet: Math.max(1, Math.min(10000, Math.round(raw.bet) || 100)),
       favorites: (Array.isArray(raw.favorites) ? raw.favorites : []).filter((id) => typeof id === 'string' && isGame(id)),
       history: (Array.isArray(raw.history) ? raw.history : [])
-        .filter((entry) => isRecord(entry) && typeof entry.id === 'string' && isGame(entry.id))
+        .filter((entry) => isHistoryEntry(entry) && isGame(entry.id))
         .slice(0, 50)
         .map(copy),
       sound: typeof raw.sound === 'boolean' ? raw.sound : true,
@@ -76,18 +77,20 @@
 
   function loadOrMigrate(storage, isGame) {
     let existing
+    let legacyRaw
     let legacy
     try {
       existing = storage.getItem(V2_KEY)
       const v2 = parse(existing)
       if (isV2(v2)) return { state: v2, status: 'v2' }
-      legacy = migrateV1(parse(storage.getItem(V1_KEY)), isGame)
+      legacyRaw = storage.getItem(V1_KEY)
+      legacy = migrateV1(parse(legacyRaw), isGame)
     } catch {
       return { state: null, status: 'unavailable' }
     }
-    // Do not replace an unrecognized newer or damaged save with an older backup.
+    // Do not replace an unrecognized save with an older backup or a fresh game.
     if (existing !== null) return { state: legacy, status: 'blocked' }
-    if (!legacy) return { state: null, status: 'empty' }
+    if (!legacy) return { state: null, status: legacyRaw === null ? 'empty' : 'blocked' }
     try {
       storage.setItem(V2_KEY, JSON.stringify(legacy))
       return { state: legacy, status: 'migrated' }
@@ -106,6 +109,7 @@
     const staff = venue?.staff?.find((item) => item?.role === 'legacy')?.count
     return {
       ...player,
+      history: player.history.filter(isHistoryEntry),
       tycoon: window.Lucky8Tycoon.normalize(venue ? {
         owned: true,
         slots: venue.slots,
@@ -117,15 +121,28 @@
     }
   }
 
+  function matchesRevision(storage, expectedRevision) {
+    const raw = storage.getItem(V2_KEY)
+    if (raw === null) return expectedRevision === null
+    const existing = parse(raw)
+    return isV2(existing) && existing.revision === expectedRevision
+  }
+
+  function saveWorld(storage, previous, expectedRevision) {
+    try {
+      if (!matchesRevision(storage, expectedRevision)) return null
+      const next = { ...previous, revision: previous.revision + 1 }
+      if (!isV2(next)) return null
+      storage.setItem(V2_KEY, JSON.stringify(next))
+      return next
+    } catch {
+      return null
+    }
+  }
+
   function saveRuntime(storage, previous, expectedRevision, runtime, isGame) {
     try {
-      const raw = storage.getItem(V2_KEY)
-      if (raw === null) {
-        if (expectedRevision !== null) return null
-      } else {
-        const existing = parse(raw)
-        if (!isV2(existing) || existing.revision !== expectedRevision) return null
-      }
+      if (!matchesRevision(storage, expectedRevision)) return null
 
       const imported = migrateV1(runtime, isGame)
       if (!imported || !isWallet(previous.revision + 1)) return null
@@ -133,8 +150,13 @@
       const venue = venues[0]
       const next = {
         ...player,
+        // A v2 history entry may come from a station this build does not offer.
+        history: expectedRevision === null || !Array.isArray(runtime.history) ? player.history : runtime.history
+          .filter((entry) => isRecord(entry) && typeof entry.id === 'string')
+          .slice(0, 50)
+          .map(copy),
         revision: previous.revision + 1,
-        plots: previous.plots.map((plot) => plot.id === LEGACY_PLOT ? plots[0] : plot),
+        plots: previous.plots,
         venues: previous.venues.slice(),
         clock: previous.clock,
         raid: previous.raid,
@@ -142,13 +164,19 @@
         ...(previous.buildReceipt ? { buildReceipt: previous.buildReceipt } : {}),
         ...(Array.isArray(previous.collectReceipts) ? { collectReceipts: previous.collectReceipts } : {}),
       }
+      // The legacy projection may create Club 08, but it cannot reassign existing plots.
       if (venue) {
         const index = next.venues.findIndex((item) => item.id === LEGACY_VENUE)
-        if (index < 0) next.venues.push(venue)
-        else {
+        if (index < 0) {
+          const plot = previous.plots.find((item) => item.id === LEGACY_PLOT)
+          if (!plot || plot.venueId !== null) return null
+          next.plots = previous.plots.map((item) => item === plot ? { ...item, venueId: plots[0].venueId } : item)
+          next.venues.push(venue)
+        } else {
           const prior = next.venues[index]
           next.venues[index] = {
             ...prior, ...venue,
+            plotId: prior.plotId,
             staff: [...prior.staff.filter((item) => item.role !== 'legacy'), ...venue.staff],
             protection: prior.protection,
           }
@@ -162,6 +190,6 @@
   }
 
   window.Lucky8Save = Object.freeze({
-    V2_KEY, LEGACY_PLOT, LEGACY_VENUE, migrateV1, loadOrMigrate, readWorld, toRuntime, saveRuntime,
+    V2_KEY, LEGACY_PLOT, LEGACY_VENUE, migrateV1, loadOrMigrate, readWorld, toRuntime, saveRuntime, saveWorld,
   })
 })()
