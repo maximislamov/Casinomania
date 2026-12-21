@@ -472,7 +472,9 @@ function dispatch(command) {
 
 function showWorld() {
   worldView = window.Lucky8World.mount(main, {
-    games: Object.entries(catalog).map(([id, game]) => ({ id, name: game.name, type: game.type })),
+    games: Object.entries(catalog).map(([id, game]) => ({
+      id, name: game.name, type: game.type, usesDuelChips: game.type === 'Multiplayer',
+    })),
     tycoon,
     read: () => ({ balance: state.balance, tycoon: state.tycoon }),
     readWorld() {

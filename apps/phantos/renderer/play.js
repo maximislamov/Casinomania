@@ -216,7 +216,7 @@
     byId('city').hidden = false
     worldView = window.Lucky8World.mount(byId('city-world'), {
       ...city, format, tycoon: playableTycoon,
-      games: stations,
+      games: stations.map((game) => ({ ...game, usesDuelChips: isDuel(game.id) })),
       focusTarget: returnTarget,
       play: showGame,
     })

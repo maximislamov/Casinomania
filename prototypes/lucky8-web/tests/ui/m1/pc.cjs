@@ -104,6 +104,7 @@ async function buildAndReturn(page) {
     }
   })
   await walk(page, ['w'], 'Lucky8 betreten')
+  assert.equal(await page.locator('.world-prompt-copy p').textContent(), '8 Spiele mit Spielchips · 4 Duelle mit Duellchips')
   await page.keyboard.press('e')
   await area(page, 'casino').waitFor()
   await walk(page, ['ArrowDown'], 'Zur Straße')

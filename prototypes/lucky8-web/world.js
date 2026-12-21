@@ -962,6 +962,13 @@
     const focusOnEntry = document.activeElement?.dataset.page === 'world'
     const { tycoon, format } = options
     const games = options.games.filter((game) => Object.hasOwn(STATIONS, game.id))
+    const duelCount = games.filter((game) => game.usesDuelChips).length
+    const regularCount = games.length - duelCount
+    const entranceDetail = [
+      regularCount === 1 ? `${games.find((game) => !game.usesDuelChips).name} mit Spielchips`
+        : regularCount > 0 ? `${regularCount} Spiele mit Spielchips` : '',
+      duelCount > 0 ? `${duelCount} ${duelCount === 1 ? 'Duell' : 'Duelle'} mit Duellchips` : '',
+    ].filter(Boolean).join(' · ')
     const catalog = new Map(games.map((game) => [game.id, game]))
     const publicTargets = games.map((game) => xzTarget(game.id, 'game', ...STATIONS[game.id], TABLES.has(game.id) ? 2.24 : 2.82))
     const playersChips = (value) => `${format(value)} Chips`
@@ -1150,7 +1157,7 @@
       const state = snapshot.tycoon
       switch (target.kind) {
         case 'entrance': return { label: 'Lucky8', title: 'Lucky8 Spielhalle', caption: 'Lucky8 betreten',
-          detail: games.length === 1 ? `${games[0].name} mit Spielchips` : `${games.length} Spiele mit Spielchips`, tint: GOLD }
+          detail: entranceDetail, tint: GOLD }
         case 'parcel': {
           const venueId = parcelVenueId()
           if (venueId === LEGACY_VENUE_ID) {

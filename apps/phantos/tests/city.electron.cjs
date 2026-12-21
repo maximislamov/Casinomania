@@ -83,7 +83,7 @@ test('Casino Mania funds Club 08 by playing in Lucky8, then plays and persists a
     await page.keyboard.press('Escape')
     await page.locator('.world-panel').waitFor({ state: 'hidden' })
     await walk(page, ['w'], 'Lucky8 betreten')
-    assert.equal(await page.locator('.world-prompt-copy p').textContent(), '8 Spiele mit Spielchips')
+    assert.equal(await page.locator('.world-prompt-copy p').textContent(), '4 Spiele mit Spielchips · 4 Duelle mit Duellchips')
     await page.keyboard.press('e')
     await area(page, 'casino').waitFor()
     assert.equal(await page.locator('.world-guide').textContent(), 'Lucky 7 · Dice · Plinko · Roulette · Coin Clash · Dice Duel · Gold Rush · 21 Blitz')
@@ -550,7 +550,7 @@ test('Casino Mania plays Dice at the public station and on a Club 08 machine', a
 
     // Public Dice station inside the 3D Lucky8 hall.
     await walk(page, ['w'], 'Lucky8 betreten')
-    assert.equal(await page.locator('.world-prompt-copy p').textContent(), '8 Spiele mit Spielchips')
+    assert.equal(await page.locator('.world-prompt-copy p').textContent(), '4 Spiele mit Spielchips · 4 Duelle mit Duellchips')
     await page.keyboard.press('e')
     await area(page, 'casino').waitFor()
     assert.equal(await page.locator('.world-guide').textContent(), 'Lucky 7 · Dice · Plinko · Roulette · Coin Clash · Dice Duel · Gold Rush · 21 Blitz')
@@ -1122,6 +1122,7 @@ test('Casino Mania keeps 3D interaction controls readable in a narrow window', a
     const interact = page.locator('[data-world-interact]')
     await stage.focus()
     await walk(page, ['w'], 'Lucky8 betreten')
+    assert.equal(await page.locator('.world-prompt-copy p').textContent(), '4 Spiele mit Spielchips · 4 Duelle mit Duellchips')
     const layout = () => page.locator('.world-command').evaluate((command) => {
       const box = (selector) => {
         const rect = command.querySelector(selector).getBoundingClientRect()
