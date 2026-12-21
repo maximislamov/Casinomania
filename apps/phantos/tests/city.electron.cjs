@@ -25,6 +25,21 @@ async function pressAndRepeatEnter(page, button) {
   }
 }
 
+async function verifyHeldEnterAfterRound(page, button, name) {
+  await button.focus()
+  await page.keyboard.down('Enter')
+  try {
+    await page.waitForFunction(() => !document.getElementById('return').disabled, null, { timeout: 15000 })
+    assert.equal(await button.evaluate((node) => node === document.activeElement), true, `${name} restores focus after the round`)
+    const settled = await saved(page)
+    await page.keyboard.down('Enter')
+    assert.deepEqual(await saved(page), settled, `Held Enter must not start another ${name} round after the animation`)
+    return settled
+  } finally {
+    await page.keyboard.up('Enter')
+  }
+}
+
 async function walk(page, keys, caption) {
   for (const key of keys) await page.keyboard.down(key)
   try {
@@ -636,12 +651,7 @@ test('Casino Mania plays Dice at the public station and on a Club 08 machine', a
 
     // Strict boundary loss: roll 50 against target 50 pays nothing and is recorded.
     await page.evaluate(() => { window.qaDiceRng = Math.ceil(0.49 * 4294967296) })
-    await page.locator('.bounce-roll-button').press('Enter')
-    await page.waitForFunction(
-      () => document.querySelector('.bounce-roll-button').textContent === 'Nochmal würfeln',
-      null, { timeout: 10000 })
-    assert.equal(await page.evaluate(() => document.activeElement.matches('.bounce-roll-button')), true, 'Dice restores focus after the round')
-    const lost = await saved(page)
+    const lost = await verifyHeldEnterAfterRound(page, page.locator('.bounce-roll-button'), 'Dice')
     assert.equal(lost.balance, bought.balance - 10000)
     assert.deepEqual(lost.history[0], { id: 'dice', wager: 10000, payout: 0, label: 'Dice verloren bei 50' })
     assert.equal(await page.locator('#return').isEnabled(), true)
@@ -970,13 +980,8 @@ test('Casino Mania plays European Roulette at the public table without a Club 08
     await page.keyboard.press('e')
     await page.locator('.spin-roulette').waitFor()
     await page.locator('button[data-spin-value="even"]').click()
-    await page.locator('.spin-spin-button').press('Enter')
-    await page.waitForFunction(
-      () => document.querySelector('.spin-spin-button').textContent === 'Drehen',
-      null, { timeout: 15000 })
-    assert.equal(await page.evaluate(() => document.activeElement.matches('.spin-spin-button')), true, 'Roulette restores focus after the round')
+    const lost = await verifyHeldEnterAfterRound(page, page.locator('.spin-spin-button'), 'Roulette')
     assert.equal(await page.locator('.spin-result-badge').textContent(), '0 Grün')
-    const lost = await saved(page)
     assert.equal(lost.balance, won.balance - 10000)
     assert.equal(lost.revision, won.revision + 1)
     assert.deepEqual(lost.history[0], { id: 'roulette', wager: 10000, payout: 0, label: '0 Grün' })

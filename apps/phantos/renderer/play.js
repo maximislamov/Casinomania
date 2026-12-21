@@ -100,11 +100,6 @@
     const moves = Array.from(root.querySelectorAll('[data-blitz-move]'))
     let round
 
-    // Repeating Enter must not activate the next button after focus moves.
-    for (const button of [deal, ...moves]) {
-      button.addEventListener('keydown', preventRepeatedEnter)
-    }
-
     function setDealt(dealt) {
       input.disabled = city.blocked || dealt
       topUpDuel.disabled = dealt
@@ -163,7 +158,6 @@
 
   function bindDuel(root, id, moveAttribute) {
     for (const button of root.querySelectorAll('button')) {
-      button.addEventListener('keydown', preventRepeatedEnter)
       button.onclick = () => {
         const wager = duelWager()
         if (!wager) return
@@ -271,6 +265,9 @@
   })
   byId('city-world').addEventListener('keydown', (event) => {
     if (event.target.matches('.world-fallback button[data-world-target], .world-panel button')) preventRepeatedEnter(event)
+  })
+  byId('board').addEventListener('keydown', (event) => {
+    if (event.target.matches('button')) preventRepeatedEnter(event)
   })
   goBack.addEventListener('keydown', preventRepeatedEnter)
   goBack.addEventListener('click', showCity)
