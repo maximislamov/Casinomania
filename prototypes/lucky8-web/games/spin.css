@@ -59,6 +59,12 @@
   outline: none;
 }
 
+.spin-choice:focus-visible,
+.spin-number-select:focus-visible {
+  outline: 2px solid #dfbaff;
+  outline-offset: 2px;
+}
+
 .spin-choice {
   display: inline-flex;
   align-items: center;
