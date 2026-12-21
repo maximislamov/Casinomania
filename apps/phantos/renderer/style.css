@@ -54,7 +54,8 @@ h1 {
 .game-toolbar input { width: 6rem; padding: .35rem; font: inherit; }
 #restart-guest { margin-bottom: 1rem; font: inherit; }
 #last-round, #wallet-status { margin: .7rem 0 0; }
-#last-round:empty, #wallet-status:empty { display: none; }
+#last-round:empty { display: none; }
+#wallet-status:empty { margin: 0; }
 #wallet-status { color: var(--brass); }
 
 .city-room { width: min(76rem, calc(100% - 2rem)); padding: clamp(.65rem, 2.5vw, 1.75rem); }
