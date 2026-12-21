@@ -1105,6 +1105,42 @@ test('Casino Mania keeps station controls in view at 150 percent zoom', async ()
       assert.equal(await page.evaluate(() => document.activeElement.dataset.worldTarget), id)
     }
     assert.equal(await saved(page), null)
+    await target('blitz').press('Enter')
+    const deal = page.locator('[data-blitz-deal]')
+    const hands = page.locator('[data-blitz-cards]')
+    const hold = page.locator('[data-blitz-move="0"]')
+    const draw = page.locator('[data-blitz-move="1"]')
+    const result = page.locator('#last-round')
+    const assertBlitzFits = async (locator, focused = false) => {
+      assert.equal(await locator.isVisible(), true)
+      const layout = await locator.evaluate((node) => {
+        const { left, right, top, bottom } = node.getBoundingClientRect()
+        const { clientWidth, clientHeight, scrollWidth } = document.documentElement
+        return { left, right, top, bottom, clientWidth, clientHeight, scrollWidth, focused: node === document.activeElement }
+      })
+      assert.ok(layout.scrollWidth <= layout.clientWidth && layout.left >= 0 && layout.right <= layout.clientWidth,
+        `21 Blitz must fit without horizontal scrolling (${JSON.stringify(layout)})`)
+      if (focused) {
+        assert.ok(layout.focused && layout.top >= 0 && layout.bottom <= layout.clientHeight,
+          `21 Blitz must scroll the focused button into view (${JSON.stringify(layout)})`)
+      }
+    }
+    for (let i = 0; i < 3; i++) await page.keyboard.press('Tab')
+    assert.equal(await deal.evaluate((button) => button === document.activeElement), true)
+    await page.keyboard.press('Enter')
+    await assertBlitzFits(hands)
+    await assertBlitzFits(hold, true)
+    assert.equal(await saved(page), null)
+    await page.keyboard.press('Tab')
+    await assertBlitzFits(draw, true)
+    await page.keyboard.press('Enter')
+    await assertBlitzFits(deal, true)
+    await assertBlitzFits(result)
+    assert.equal(await hands.isVisible(), false)
+    const settled = await saved(page)
+    assert.deepEqual([settled.revision, settled.balance, settled.history.length], [1, 1000000, 1])
+    assert.equal(settled.history[0].id, 'blitz')
+    assert.ok((await result.textContent()).includes(settled.history[0].label))
   } finally {
     await app.close()
   }
