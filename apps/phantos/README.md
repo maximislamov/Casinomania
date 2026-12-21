@@ -24,10 +24,16 @@ original 10,000-chip bankroll from any game station.
 
 ## Build and run on Windows
 
-The tested Windows source is in [draft PR #48](https://github.com/maximislamov/Casinomania/pull/48),
-not yet in `main`. Check out that PR before building (from a clone with
-GitHub CLI: `gh pr checkout 48`). With Node.js 22.12 or later and npm installed,
-run these commands from the repository root in PowerShell:
+The tested Windows playtest is in [draft PR #68](https://github.com/maximislamov/Casinomania/pull/68),
+not yet in `main`. To build that exact source, run the following from the
+repository root in PowerShell with Node.js 22.12 or later and npm installed:
+
+```powershell
+git fetch origin refs/pull/68/head
+git switch --detach 30305ecaff36105fae3de4b083760a802b3d18b4
+```
+
+From the checkout of that commit, build the portable package:
 
 ```powershell
 Set-Location apps/phantos
@@ -52,3 +58,15 @@ Start-Process -FilePath $exe -ArgumentList ('--user-data-dir="{0}"' -f $profile)
 
 Use the same test profile path to keep test progress between launches. This
 profile is separate from both the app's default profile and the browser save.
+
+## Quick keyboard playtest
+
+In the 3D view, walk to the Lucky8 entrance with `W` or the arrow keys and
+press `E` when the enter prompt appears. Walk to Dice and press `E` to open
+it. The return button has focus and exposes the station name as its
+accessible description. Press `Enter` to return to the same spot, then
+use the movement keys without clicking the scene.
+
+If the app starts in text navigation, use `Tab` and `Enter` to open Lucky8
+and pick a station. On return, focus goes back to that station's button.
+Neither check requires placing a bet.
