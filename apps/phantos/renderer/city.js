@@ -6,7 +6,7 @@
   const property = window.Lucky8Property
   const operations = window.Lucky8Operations
   const shifts = window.Lucky8Shifts
-  const isDuel = (id) => id === 'coin' || id === 'duel' || id === 'gold'
+  const isDuel = (id) => id === 'coin' || id === 'duel' || id === 'gold' || id === 'blitz'
   const isGame = (id) => id === 'slots' || id === 'dice' || id === 'plinko' || id === 'roulette' || isDuel(id)
   const diceChoices = Object.freeze(['Sicher', 'Duo', 'Risiko'])
   const KEY = 'casino-mania.city.v2'
@@ -81,13 +81,14 @@
     function restartGuest() {
       return canRestartGuest() && persistWorld({ ...world, balance: START_CHIPS })
     }
-    function settleDuel(id, wager, move, rng) {
+    function settleDuel(id, wager, move, rng, cards = []) {
       const maxMove = id === 'gold' ? 4 : id === 'duel' ? 2 : 1
       if (blocked || !isDuel(id) || !Number.isSafeInteger(wager) || wager <= 0 || wager > 1000000
         || wager > world.duelBalance || !Number.isInteger(move) || move < 0 || move > maxMove) return null
-      const bot = id === 'coin' ? 0 : Math.floor(rng() * (maxMove + 1))
+      if (id === 'blitz' && (cards.length !== 4 || !cards.every((card) => Number.isInteger(card) && card >= 2 && card <= 10))) return null
+      const bot = id === 'coin' ? 0 : id === 'blitz' ? Number(cards[2] + cards[3] <= 15) : Math.floor(rng() * (maxMove + 1))
       const samples = Array.from({ length: 10 }, () => rng())
-      const { results, winner, multipliers } = window.Lucky8Duels.resolve(id, [move, bot], [], samples)
+      const { results, winner, multipliers } = window.Lucky8Duels.resolve(id, [move, bot], cards, samples)
       const payout = wager * multipliers[0]
       const duelBalance = world.duelBalance - wager + payout
       const reserve = world.guestBalance < wager ? world.guestBalance + START_CHIPS : world.guestBalance
@@ -99,6 +100,9 @@
         detail = `Du: ${diceChoices[move]} (${results[0].detail} = ${results[0].points}) · Computer: ${diceChoices[bot]} (${results[1].detail} = ${results[1].points})`
       } else if (id === 'gold') {
         detail = `Du: ${move + 1} (${results[0].value}, ${results[0].detail}) · Computer: ${bot + 1} (${results[1].value}, ${results[1].detail})`
+      } else if (id === 'blitz') {
+        const hand = ({ detail, value }) => `${detail} = ${value}${value > 21 ? ' (über 21)' : ''}`
+        detail = `Du: ${hand(results[0])} · Computer: ${hand(results[1])}`
       }
       const history = [{ id, wager, payout, label: `${detail} · ${outcome}` }, ...read().history].slice(0, 50)
       return persistWorld({ ...world, duelBalance, guestBalance, history }) ? history[0].label : null

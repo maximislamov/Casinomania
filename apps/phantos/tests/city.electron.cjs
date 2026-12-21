@@ -83,10 +83,10 @@ test('Casino Mania funds Club 08 by playing in Lucky8, then plays and persists a
     await page.keyboard.press('Escape')
     await page.locator('.world-panel').waitFor({ state: 'hidden' })
     await walk(page, ['w'], 'Lucky8 betreten')
-    assert.equal(await page.locator('.world-prompt-copy p').textContent(), '7 Spiele mit Spielchips')
+    assert.equal(await page.locator('.world-prompt-copy p').textContent(), '8 Spiele mit Spielchips')
     await page.keyboard.press('e')
     await area(page, 'casino').waitFor()
-    assert.equal(await page.locator('.world-guide').textContent(), 'Lucky 7 · Dice · Plinko · Roulette · Coin Clash · Dice Duel · Gold Rush')
+    assert.equal(await page.locator('.world-guide').textContent(), 'Lucky 7 · Dice · Plinko · Roulette · Coin Clash · Dice Duel · Gold Rush · 21 Blitz')
     await walk(page, ['w'], 'Lucky 7 spielen')
     await page.keyboard.press('e')
     await page.locator('.lucky7-spin').waitFor()
@@ -550,10 +550,10 @@ test('Casino Mania plays Dice at the public station and on a Club 08 machine', a
 
     // Public Dice station inside the 3D Lucky8 hall.
     await walk(page, ['w'], 'Lucky8 betreten')
-    assert.equal(await page.locator('.world-prompt-copy p').textContent(), '7 Spiele mit Spielchips')
+    assert.equal(await page.locator('.world-prompt-copy p').textContent(), '8 Spiele mit Spielchips')
     await page.keyboard.press('e')
     await area(page, 'casino').waitFor()
-    assert.equal(await page.locator('.world-guide').textContent(), 'Lucky 7 · Dice · Plinko · Roulette · Coin Clash · Dice Duel · Gold Rush')
+    assert.equal(await page.locator('.world-guide').textContent(), 'Lucky 7 · Dice · Plinko · Roulette · Coin Clash · Dice Duel · Gold Rush · 21 Blitz')
     await walk(page, ['d', 'w'], 'Dice spielen')
     await page.keyboard.press('e')
     await page.locator('.bounce-dice').waitFor()
@@ -901,7 +901,7 @@ test('Casino Mania plays European Roulette at the public table without a Club 08
     await walk(page, ['w'], 'Lucky8 betreten')
     await page.keyboard.press('e')
     await area(page, 'casino').waitFor()
-    assert.equal(await page.locator('.world-guide').textContent(), 'Lucky 7 · Dice · Plinko · Roulette · Coin Clash · Dice Duel · Gold Rush')
+    assert.equal(await page.locator('.world-guide').textContent(), 'Lucky 7 · Dice · Plinko · Roulette · Coin Clash · Dice Duel · Gold Rush · 21 Blitz')
     await walk(page, ['a', 'w'], 'Roulette spielen')
     await page.keyboard.press('e')
     await page.locator('.spin-roulette').waitFor()
@@ -1015,7 +1015,7 @@ test('Casino Mania keeps station controls in view at 150 percent zoom', async ()
       ['slots', '.lucky7-spin'], ['dice', '.bounce-roll-button'],
       ['plinko', '.bounce-play-button'], ['roulette', '.spin-spin-button'],
       ['coin', '[data-coin-side="0"]'], ['duel', '[data-dice-move="0"]'],
-      ['gold', '[data-gold-move="0"]'],
+      ['gold', '[data-gold-move="0"]'], ['blitz', '[data-blitz-deal]'],
     ]
     for (const [id, primary] of stations) {
       await target(id).press('Enter')
@@ -1552,6 +1552,116 @@ test('Casino Mania plays Gold Rush at the offline 3D table without changing casi
     assert.deepEqual(lost, { ...tied, revision: 3, duelBalance: 1000000, guestBalance: 1000000,
       history: [{ id: 'gold', wager: 10000, payout: 0,
         label: 'Du: 5 (0 Gold, Falle in Truhe 1) · Computer: 5 (5 Gold, Alle sicher) · Computer gewinnt' }, ...tied.history] })
+    await page.locator('#return').press('Enter')
+    await area(page, 'casino').waitFor()
+    await page.keyboard.press('e')
+    assert.match(await page.locator('#last-round').textContent(), /Computer gewinnt/)
+    await page.reload()
+    await area(page, 'street').waitFor()
+    assert.deepEqual(await saved(page), lost)
+  } finally {
+    await app.close()
+  }
+  assert.deepEqual(remote, [])
+  assert.deepEqual(errors, [])
+})
+
+test('Casino Mania deals and settles 21 Blitz offline at the 3D table', async () => {
+  const profile = mkdtempSync(join(tmpdir(), 'casino-mania-21-blitz-'))
+  const remote = []
+  const errors = []
+  const app = await _electron.launch({ executablePath: EXE, args: [`--user-data-dir=${profile}`] })
+  try {
+    const page = await app.firstWindow()
+    watch(page, remote, errors)
+    await app.context().setOffline(true)
+    await area(page, 'street').waitFor()
+    await page.evaluate((key) => {
+      const random = Crypto.prototype.getRandomValues
+      Crypto.prototype.getRandomValues = function (array) {
+        if (array instanceof Uint32Array && array.length === 1) {
+          array[0] = (window.qaBlitzSamples?.shift() ?? 0) * 4294967296
+          return array
+        }
+        return random.call(this, array)
+      }
+      const setItem = Storage.prototype.setItem
+      Storage.prototype.setItem = function (name, value) {
+        if (name === key && window.qaFailSave) throw new DOMException('QA write failure', 'QuotaExceededError')
+        return setItem.call(this, name, value)
+      }
+      const update = THREE.Scene.prototype.updateMatrixWorld
+      THREE.Scene.prototype.updateMatrixWorld = function (...args) {
+        const avatar = this.children.find((child) => child.isGroup)
+        if (avatar) window.qaBlitzAvatar = [avatar.position.x, avatar.position.z]
+        return update.apply(this, args)
+      }
+    }, KEY)
+    await walk(page, ['w'], 'Lucky8 betreten')
+    await page.keyboard.press('e')
+    await area(page, 'casino').waitFor()
+    const moveTo = async (key, predicate) => {
+      await page.keyboard.down(key)
+      try { await page.waitForFunction(predicate) } finally { await page.keyboard.up(key) }
+    }
+    await moveTo('d', () => window.qaBlitzAvatar?.[0] >= 2.6)
+    await moveTo('w', () => window.qaBlitzAvatar?.[1] <= -2.8)
+    await moveTo('d', () => window.qaBlitzAvatar?.[0] >= 4.4)
+    await walk(page, ['w'], '21 Blitz spielen')
+    await page.keyboard.press('e')
+    assert.equal(await page.locator('#wallet-label').textContent(), 'Deine Duellchips:')
+    const deal = action(page, 'Karten geben')
+    const hold = action(page, 'Halten')
+    const draw = action(page, 'Ziehen')
+    const hands = page.locator('[data-blitz-cards]')
+    const status = page.locator('#wallet-status')
+    assert.equal(await hold.count(), 0)
+    await page.locator('#wager').fill('0')
+    await deal.press('Enter')
+    assert.match(await status.textContent(), /ganzen Einsatz/)
+    assert.equal(await hold.count(), 0)
+    assert.equal(await saved(page), null)
+    await page.locator('#wager').fill('100')
+    await deal.press('Enter')
+    assert.equal(await saved(page), null)
+    await page.locator('#return').press('Enter')
+    await area(page, 'casino').waitFor()
+    assert.equal(await saved(page), null)
+    await page.keyboard.press('e')
+    assert.equal(await hold.count(), 0)
+    assert.equal(await page.locator('#wager').isEnabled(), true)
+    await page.evaluate(() => { window.qaBlitzSamples = [0.99, 0.8, 0.5, 0.5] })
+    await deal.press('Enter')
+    assert.equal(await hands.textContent(), 'Du: 10 + 9 · Computer: 6 + 6')
+    assert.equal(await hold.evaluate((button) => button === document.activeElement), true)
+    assert.equal(await page.locator('#wager').isDisabled(), true)
+    assert.equal(await action(page, '10.000 Duellchips holen').isDisabled(), true)
+    assert.equal(await saved(page), null)
+    await page.evaluate(() => { window.qaFailSave = true })
+    await hold.press('Enter')
+    assert.match(await status.textContent(), /nicht gespeichert/)
+    assert.equal(await hands.textContent(), 'Du: 10 + 9 · Computer: 6 + 6')
+    assert.equal(await saved(page), null)
+    await page.evaluate(() => { window.qaFailSave = false; window.qaBlitzSamples = [0.99, 0.99] })
+    await hold.press('Enter')
+    const won = await saved(page)
+    assert.deepEqual([won.revision, won.balance, won.duelBalance, won.guestBalance], [1, 1000000, 1010000, 990000])
+    assert.deepEqual(won.history[0], { id: 'blitz', wager: 10000, payout: 20000,
+      label: 'Du: 10 + 9 = 19 · Computer: 6 + 6 + 2 = 14 · Du gewinnst!' })
+    assert.equal(await deal.evaluate((button) => button === document.activeElement), true)
+    assert.equal(await page.locator('#wager').isEnabled(), true)
+    await page.evaluate(() => { window.qaBlitzSamples = [0.8, 0.7, 0.6, 0.6, 0.99, 0.99] })
+    await deal.press('Enter')
+    await draw.press('Enter')
+    const tied = await saved(page)
+    assert.deepEqual(tied, { ...won, revision: 2, history: [{ id: 'blitz', wager: 10000, payout: 10000,
+      label: 'Du: 9 + 8 + 10 = 27 (über 21) · Computer: 7 + 7 + 10 = 24 (über 21) · Unentschieden' }, ...won.history] })
+    await page.evaluate(() => { window.qaBlitzSamples = [0, 0, 0.8, 0.8] })
+    await deal.press('Enter')
+    await hold.press('Enter')
+    const lost = await saved(page)
+    assert.deepEqual(lost, { ...tied, revision: 3, duelBalance: 1000000, guestBalance: 1000000,
+      history: [{ id: 'blitz', wager: 10000, payout: 0, label: 'Du: 2 + 2 = 4 · Computer: 9 + 9 = 18 · Computer gewinnt' }, ...tied.history] })
     await page.locator('#return').press('Enter')
     await area(page, 'casino').waitFor()
     await page.keyboard.press('e')

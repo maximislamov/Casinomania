@@ -26,6 +26,7 @@
     { id: 'coin', name: 'Coin Clash', type: 'Offline-Duell', mount: mountCoinClash },
     { id: 'duel', name: 'Dice Duel', type: 'Offline-Duell', mount: mountDiceDuel },
     { id: 'gold', name: 'Gold Rush', type: 'Offline-Duell', mount: mountGoldRush },
+    { id: 'blitz', name: '21 Blitz', type: 'Offline-Duell', mount: mountBlitz },
   ]
   const machines = Object.create(tycoon.MACHINES)
   for (const { id } of stations) {
@@ -83,19 +84,78 @@
     return bindDuel(root, 'gold', 'goldMove')
   }
 
+  function mountBlitz(root) {
+    root.innerHTML = `<p>Du und der Computer erhalten je zwei offene Karten. Halte oder ziehe genau eine Karte.
+      Wer näher an 21 bleibt, gewinnt. Über 21 verliert; überziehen beide, gibt es ein Unentschieden.</p>
+      <button type="button" data-blitz-deal>Karten geben</button>
+      <p data-blitz-cards hidden></p>
+      <button type="button" data-blitz-move="0" hidden>Halten</button>
+      <button type="button" data-blitz-move="1" hidden>Ziehen</button>`
+    const deal = root.querySelector('[data-blitz-deal]')
+    const hands = root.querySelector('[data-blitz-cards]')
+    const moves = Array.from(root.querySelectorAll('[data-blitz-move]'))
+    let round
+
+    function setDealt(dealt) {
+      input.disabled = city.blocked || dealt
+      topUpDuel.disabled = dealt
+      deal.disabled = dealt
+      for (const button of moves) button.hidden = !dealt
+    }
+
+    deal.onclick = () => {
+      if (round || city.blocked) return
+      const wager = duelWager()
+      if (!wager) return
+      const cards = window.Lucky8Duels.deal('blitz', random)
+      round = { wager, cards, samples: null }
+      status.textContent = ''
+      hands.textContent = `Du: ${cards[0]} + ${cards[1]} · Computer: ${cards[2]} + ${cards[3]}`
+      hands.hidden = false
+      setDealt(true)
+      moves[0].focus()
+    }
+    for (const button of moves) {
+      button.onclick = () => {
+        if (!round) return
+        round.samples ??= Array.from({ length: 10 }, random)
+        let index = 0
+        const label = city.settleDuel('blitz', round.wager, Number(button.dataset.blitzMove),
+          () => round.samples[index++], round.cards)
+        status.textContent = label || 'Die Runde wurde nicht gespeichert. Es wurden keine Chips gebucht.'
+        if (!label) return
+        round = null
+        setDealt(false)
+        render('blitz')
+        deal.focus()
+      }
+    }
+    return () => {
+      round = null
+      setDealt(false)
+      root.replaceChildren()
+    }
+  }
+
+  function duelWager() {
+    const chips = input.valueAsNumber
+    if (!Number.isInteger(chips) || chips < 1 || chips > 10000) {
+      status.textContent = 'Wähle einen ganzen Einsatz von 1 bis 10.000 Chips.'
+      return 0
+    }
+    const wager = chips * 100
+    if (wager > city.read().duelBalance) {
+      status.textContent = 'Nicht genug Duellchips.'
+      return 0
+    }
+    return wager
+  }
+
   function bindDuel(root, id, moveAttribute) {
     for (const button of root.querySelectorAll('button')) {
       button.onclick = () => {
-        const chips = input.valueAsNumber
-        if (!Number.isInteger(chips) || chips < 1 || chips > 10000) {
-          status.textContent = 'Wähle einen ganzen Einsatz von 1 bis 10.000 Chips.'
-          return
-        }
-        const wager = chips * 100
-        if (wager > city.read().duelBalance) {
-          status.textContent = 'Nicht genug Duellchips.'
-          return
-        }
+        const wager = duelWager()
+        if (!wager) return
         const label = city.settleDuel(id, wager, Number(button.dataset[moveAttribute]), random)
         status.textContent = label || 'Die Runde wurde nicht gespeichert. Es wurden keine Chips gebucht.'
         if (label) render(id)
