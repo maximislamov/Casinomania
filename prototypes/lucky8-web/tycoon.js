@@ -35,7 +35,7 @@
     return Number.isSafeInteger(value) ? value : 0
   }
 
-  function normalize(raw) {
+  function normalize(raw, { starter = true } = {}) {
     const state = {
       owned: false,
       slots: Array(PAD_COUNT).fill(null),
@@ -60,7 +60,7 @@
         if (unlocked(id, level)) state.slots[index] = id
       }
     }
-    state.slots[0] ??= 'slots'
+    if (starter) state.slots[0] ??= 'slots'
     return state
   }
 
