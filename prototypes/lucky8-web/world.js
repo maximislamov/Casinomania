@@ -1683,6 +1683,7 @@
     on(close, 'click', () => dismissPanel())
     on(panel, 'cancel', (event) => { event.preventDefault(); dismissPanel() })
     on(panel, 'keydown', (event) => {
+      if (event.key === 'Enter' && event.repeat && event.target.matches('button')) event.preventDefault()
       if (event.key === 'Escape' && !event.defaultPrevented) { event.preventDefault(); dismissPanel() }
     })
     on(window, 'keydown', (event) => {
