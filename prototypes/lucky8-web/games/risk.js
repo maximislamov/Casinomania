@@ -230,6 +230,15 @@
         raf = window.requestAnimationFrame(updateFrame);
       }
 
+      function setControls(running) {
+        var from = running ? startBtn : cashoutBtn;
+        var to = running ? cashoutBtn : startBtn;
+        var restore = document.activeElement === from;
+        to.disabled = false;
+        from.disabled = true;
+        if (restore) to.focus({ preventScroll: true });
+      }
+
       function endRoundUi(state, text, splashText) {
         inRound = false;
         settled = true;
@@ -237,8 +246,7 @@
         raf = 0;
         box.setAttribute('data-state', state);
         statusEl.textContent = text;
-        startBtn.disabled = false;
-        cashoutBtn.disabled = true;
+        setControls(false);
         if (splashText) {
           splash.textContent = splashText;
           splash.className = 'risk-splash risk-show risk-splash-' + state;
@@ -288,8 +296,7 @@
         resetVisual();
         box.setAttribute('data-state', 'running');
         statusEl.textContent = 'Fliegt';
-        startBtn.disabled = true;
-        cashoutBtn.disabled = false;
+        setControls(true);
         playSound(api, 'flip');
         raf = window.requestAnimationFrame(updateFrame);
       }
@@ -299,6 +306,9 @@
       statusEl.textContent = 'Bereit';
       winEl.textContent = '0,00';
 
+      listen(listeners, q('.risk-crash-controls'), 'keydown', function (event) {
+        if (event.key === 'Enter' && event.repeat) event.preventDefault();
+      });
       listen(listeners, startBtn, 'click', startRound);
       listen(listeners, cashoutBtn, 'click', cashoutNow);
 
