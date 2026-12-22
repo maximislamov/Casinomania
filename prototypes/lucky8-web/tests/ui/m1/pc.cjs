@@ -24,7 +24,7 @@ async function walk(page, keys, caption) {
   }
 }
 
-async function scenario(browser, { legacy, fallback = false } = {}, run) {
+async function scenario(browser, { legacy, fallback = false, manualShifts = false } = {}, run) {
   const context = await browser.newContext({ offline: true, viewport: { width: 1440, height: 900 } })
   const remote = []
   context.on('request', (request) => {
@@ -38,7 +38,7 @@ async function scenario(browser, { legacy, fallback = false } = {}, run) {
     const page = await context.newPage()
     const errors = []
     page.on('pageerror', (error) => errors.push(error.message))
-    await page.addInitScript(({ legacy, fallback }) => {
+    await page.addInitScript(({ legacy, fallback, manualShifts }) => {
       if (legacy && !localStorage.getItem('lucky8.v2')) {
         localStorage.setItem('lucky8.v1', JSON.stringify(legacy))
       }
@@ -49,7 +49,17 @@ async function scenario(browser, { legacy, fallback = false } = {}, run) {
           return getContext.call(this, kind, ...args)
         }
       }
-    }, { legacy, fallback })
+      if (manualShifts) {
+        const schedule = window.setInterval
+        window.setInterval = (callback, delay, ...args) => {
+          if (delay === window.Lucky8Tycoon?.SHIFT_MS) {
+            window.m1RunShift = callback
+            return 0
+          }
+          return schedule.call(window, callback, delay, ...args)
+        }
+      }
+    }, { legacy, fallback, manualShifts })
     await page.goto(pathToFileURL(offlineFile).href)
     assert.equal(await page.evaluate(() => navigator.onLine), false)
     assert.equal(await page.evaluate(() => typeof window.Lucky8Property?.dispatch), 'function', 'Use a build with the M1D host')
@@ -137,6 +147,32 @@ async function legacyOwner(page) {
   assert.equal((await saved(page)).balance, fixtures.find(({ name }) => name === 'owner').legacy.balance)
 }
 
+async function clubDialogFocus(page) {
+  await action(page, 'Privatcasino betreten').click()
+  const textClub = area(page, 'owner', 'text')
+  await textClub.waitFor()
+  const office = textClub.locator('[data-world-target="office"]')
+  const pad = textClub.locator('[data-world-target="pad-2"]')
+  const dialog = page.getByRole('dialog')
+  const isFocused = (locator) => locator.evaluate((node) => document.activeElement === node)
+
+  await office.press('Enter')
+  await dialog.waitFor()
+  await page.evaluate(() => window.m1RunShift())
+  await dialog.getByText('Direktor', { exact: true }).waitFor()
+  await page.keyboard.press('Escape')
+  await dialog.waitFor({ state: 'hidden' })
+  const officeFocused = await isFocused(office)
+
+  await pad.press('Enter')
+  await dialog.locator('[data-world-machine="dice"]').click()
+  await dialog.getByRole('button', { name: /^Dice bauen/ }).press('Enter')
+  await dialog.waitFor({ state: 'hidden' })
+  assert.equal(await pad.textContent(), 'Dice spielen')
+  assert.deepEqual({ office: officeFocused, pad: await isFocused(pad) }, { office: true, pad: true },
+    'Keep focus on the rebuilt office and slot buttons after closing their dialogs')
+}
+
 async function main() {
   const browser = await chromium.launch({ channel: 'chrome', chromiumSandbox: true })
   try {
@@ -145,7 +181,8 @@ async function main() {
     await scenario(browser, {}, withoutFunds)
     await scenario(browser, { legacy: { ...guest, balance: 1510000, bet: 10 } }, buildAndReturn)
     await scenario(browser, { legacy: owner, fallback: true }, legacyOwner)
-    console.log(`Chrome ${browser.version()}: all three M1 offline cases passed (${offlineFile})`)
+    await scenario(browser, { legacy: { ...owner, balance: 1000000, tycoon: { ...owner.tycoon, guests: 19, slots: ['slots'] } }, fallback: true, manualShifts: true }, clubDialogFocus)
+    console.log(`Chrome ${browser.version()}: all four M1 offline cases passed (${offlineFile})`)
   } finally {
     await browser.close()
   }

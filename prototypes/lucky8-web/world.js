@@ -1266,10 +1266,12 @@
         }
         return li
       }))
-      if (oldFocus) {
-        const target = [...fallbackList.querySelectorAll('button')].find((button) => button.dataset.worldTarget === oldFocus)
-        ;(target || fallbackTitle).focus({ preventScroll: true })
-      }
+      if (oldFocus) focusFallbackTarget(oldFocus)
+    }
+
+    function focusFallbackTarget(key) {
+      const target = [...fallbackList.querySelectorAll('button')].find((button) => button.dataset.worldTarget === key)
+      ;(target || fallbackTitle).focus({ preventScroll: true })
     }
 
     function setProgress() {
@@ -1512,8 +1514,8 @@
       if (typeof panel.close === 'function') panel.close()
       else panel.removeAttribute('open')
       if (restore) {
-        const target = returnFocus?.isConnected && (view || fallbackList.contains(returnFocus)) ? returnFocus : view ? stage : fallbackTitle
-        target.focus({ preventScroll: true })
+        if (view) (returnFocus?.isConnected ? returnFocus : stage).focus({ preventScroll: true })
+        else focusFallbackTarget(returnFocus?.dataset.worldTarget)
       }
       returnFocus = undefined
     }
