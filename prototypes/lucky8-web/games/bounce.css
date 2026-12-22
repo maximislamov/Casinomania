@@ -478,6 +478,17 @@
   background: linear-gradient(180deg, #39d5ff, #4572ff);
 }
 
+@media (prefers-reduced-motion: reduce) {
+  .bounce-dice-halo,
+  .bounce-dice-orbit,
+  .bounce-cube,
+  .bounce-result-orb::before,
+  .bounce-result-final,
+  .bounce-confetti {
+    animation: none;
+  }
+}
+
 .bounce-target-panel {
   display: grid;
   grid-template-columns: minmax(230px, 0.9fr) minmax(240px, 1.1fr);

@@ -12,6 +12,70 @@ const area = (page, name, renderer = 'webgl') => page.locator(`[data-area="${nam
 const action = (page, name) => page.getByRole('button', { name, exact: true })
 const buildButton = (page) => action(page, 'Club 08 bauen · 15.000 Chips')
 
+async function diceMotionPreference(page) {
+  const target = (id) => page.locator(`.world-fallback [data-world-target="${id}"]`)
+  await target('entrance').press('Enter')
+  await area(page, 'casino', 'text').waitFor()
+  await target('dice').press('Enter')
+  await page.locator('.quick [data-value="100"]').click()
+  await page.evaluate(() => {
+    const random = Crypto.prototype.getRandomValues
+    Crypto.prototype.getRandomValues = function (array) {
+      return array instanceof Uint32Array && array.length === 1 ? array.fill(0) : random.call(this, array)
+    }
+  })
+  const animations = () => page.evaluate(() => [
+    getComputedStyle(document.querySelector('.bounce-dice-halo')).animationName,
+    getComputedStyle(document.querySelector('.bounce-dice-orbit')).animationName,
+    getComputedStyle(document.querySelector('.bounce-cube')).animationName,
+    getComputedStyle(document.querySelector('.bounce-result-orb'), '::before').animationName,
+    getComputedStyle(document.querySelector('.bounce-result-orb')).animationName,
+  ])
+  const roll = page.locator('.bounce-roll-button')
+  const playing = page.locator('.stake.playing')
+  for (const reduced of [true, false]) {
+    await page.emulateMedia({ reducedMotion: reduced ? 'reduce' : 'no-preference' })
+    if (reduced) assert.deepEqual(await animations(), Array(5).fill('none'), 'Dice idle respects reduced motion')
+    const before = await saved(page)
+    await page.evaluate(() => {
+      const number = document.querySelector('.bounce-result-number')
+      window.qaDiceChanges = []
+      window.qaDiceParticles = 0
+      const observer = new MutationObserver((records) => {
+        for (const record of records) {
+          if (record.target === number) window.qaDiceChanges.push(...Array.from(record.addedNodes, (node) => node.textContent))
+          else window.qaDiceParticles += record.addedNodes.length
+        }
+      })
+      observer.observe(number, { childList: true })
+      observer.observe(document.querySelector('.bounce-dice-explosion'), { childList: true })
+      window.qaDiceStop = () => observer.disconnect()
+    })
+    await roll.click()
+    await playing.waitFor()
+    if (reduced) assert.deepEqual(await animations(), Array(5).fill('none'), 'Dice roll respects reduced motion')
+    else assert.equal((await animations())[2], 'bounce-cube-spin')
+    await playing.waitFor({ state: 'detached', timeout: 10000 })
+    const visual = await page.evaluate(() => {
+      window.qaDiceStop()
+      return { numbers: window.qaDiceChanges, particles: window.qaDiceParticles }
+    })
+    if (reduced) {
+      assert.deepEqual(await animations(), Array(5).fill('none'))
+      assert.deepEqual(visual, { numbers: ['??', '01'], particles: 0 })
+    } else {
+      assert.equal((await animations())[4], 'bounce-result-pop')
+      assert.ok(visual.numbers.length > 2 && visual.particles > 0, 'Normal Dice still animates and shows confetti')
+    }
+    const after = await saved(page)
+    assert.equal(after.history.length, before.history.length + 1)
+    const { id, stake, net } = after.history[0]
+    assert.deepEqual([id, stake, net], ['dice', 100, 9796])
+    assert.deepEqual([after.balance, after.duelBalance, after.guestBalance],
+      [before.balance + 9796, before.duelBalance, before.guestBalance])
+  }
+}
+
 async function walk(page, keys, caption) {
   for (const key of keys) await page.keyboard.down(key)
   try {
@@ -144,6 +208,8 @@ async function main() {
     const owner = fixtures.find(({ name }) => name === 'owner').legacy
     await scenario(browser, {}, withoutFunds)
     await scenario(browser, { legacy: { ...guest, balance: 1510000, bet: 10 } }, buildAndReturn)
+    await scenario(browser, { fallback: true }, diceMotionPreference)
+    console.log(`Chrome ${browser.version()}: Dice motion preferences passed (${offlineFile})`)
     await scenario(browser, { legacy: owner, fallback: true }, legacyOwner)
     console.log(`Chrome ${browser.version()}: all three M1 offline cases passed (${offlineFile})`)
   } finally {
