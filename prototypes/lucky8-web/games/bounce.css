@@ -244,6 +244,13 @@
   animation: bounce-bin-hit 680ms ease-in-out infinite alternate;
 }
 
+@media (prefers-reduced-motion: reduce) {
+  .bounce-plinko .bounce-board-wrap::after,
+  .bounce-plinko .bounce-bin-hit {
+    animation: none;
+  }
+}
+
 .bounce-dice-stage {
   position: relative;
   height: 205px;

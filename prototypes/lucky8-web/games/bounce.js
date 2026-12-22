@@ -62,6 +62,7 @@
     var width = 0;
     var height = 0;
     var dpr = 1;
+    var reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 
     root.innerHTML = '';
     root.classList.add('bounce-host');
@@ -341,15 +342,19 @@
 
     function renderFrame(now) {
       if (!ctx) return;
+      var reduce = reducedMotion.matches;
+      if (reduce) now = 0;
       var m = metrics();
       ctx.clearRect(0, 0, m.w, m.h);
       drawBackground(m, now);
       drawGuides(m);
       drawPegs(m, now);
       drawLauncher(m, now);
-      drawTrail();
-      drawSparks(now);
-      drawBall(now);
+      if (!reduce) {
+        drawTrail();
+        drawSparks(now);
+      }
+      if (!reduce || !playing) drawBall(now);
     }
 
     function computePath() {
@@ -384,7 +389,7 @@
 
     function currentBallPosition(now) {
       if (!path.length) return null;
-      var elapsed = now - animationStart;
+      var elapsed = Math.max(0, now - animationStart);
       var index = Math.floor(elapsed / STEP_MS);
       if (index >= ROWS) {
         var endDone = pointFor(ROWS, finalBin);
@@ -406,7 +411,7 @@
     function animate(now) {
       if (!playing) return;
       ballPos = currentBallPosition(now);
-      if (ballPos) {
+      if (!reducedMotion.matches && ballPos) {
         trail.push({ x: ballPos.x, y: ballPos.y });
         if (trail.length > 24) trail.shift();
       }
@@ -436,7 +441,7 @@
       settled = true;
       playing = false;
       rafId = 0;
-      spawnSparks();
+      if (!reducedMotion.matches) spawnSparks();
       renderFrame(performance.now());
       layoutBins();
       var multiplier = RISKS[risk].multipliers[finalBin];

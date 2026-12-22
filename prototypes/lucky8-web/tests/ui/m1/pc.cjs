@@ -141,6 +141,8 @@ async function main() {
   const browser = await chromium.launch({ channel: 'chrome', chromiumSandbox: true })
   try {
     const guest = fixtures.find(({ name }) => name === 'guest').legacy
+    await scenario(browser, { fallback: true }, plinkoMotionPreference)
+    console.log(`Chrome ${browser.version()}: Plinko motion preferences passed (${offlineFile})`)
     const owner = fixtures.find(({ name }) => name === 'owner').legacy
     await scenario(browser, {}, withoutFunds)
     await scenario(browser, { legacy: { ...guest, balance: 1510000, bet: 10 } }, buildAndReturn)
@@ -155,3 +157,58 @@ main().catch((error) => {
   console.error(error)
   process.exitCode = 1
 })
+
+async function plinkoMotionPreference(page) {
+  const target = (id) => page.locator(`.world-fallback [data-world-target="${id}"]`)
+  await target('entrance').press('Enter')
+  await area(page, 'casino', 'text').waitFor()
+  await target('plinko').press('Enter')
+  await page.locator('.quick [data-value="100"]').click()
+  await page.evaluate(() => {
+    const random = Crypto.prototype.getRandomValues
+    Crypto.prototype.getRandomValues = function (array) {
+      return array instanceof Uint32Array && array.length === 1 ? array.fill(0xffffffff) : random.call(this, array)
+    }
+    // A browser can supply a frame timestamp from just before the round started.
+    const requestFrame = window.requestAnimationFrame
+    window.requestAnimationFrame = (callback) => {
+      if (callback.name !== 'animate') return requestFrame.call(window, callback)
+      window.requestAnimationFrame = requestFrame
+      return requestFrame.call(window, () => {
+        window.qaPlinkoEarlyFrame = true
+        callback(0)
+      })
+    }
+  })
+  const play = page.locator('.bounce-play-button')
+  const playing = page.locator('.stake.playing')
+  const board = page.locator('.bounce-board-wrap')
+  const bin = page.locator('.bounce-bin-hit')
+  for (const reduced of [true, false]) {
+    await page.emulateMedia({ reducedMotion: reduced ? 'reduce' : 'no-preference' })
+    assert.equal(await board.evaluate((node) => getComputedStyle(node, '::after').animationName),
+      reduced ? 'none' : 'bounce-sheen', 'Plinko idle respects the motion preference')
+    const before = await saved(page)
+    await play.click()
+    await playing.waitFor()
+    const frames = await page.locator('.bounce-plinko-canvas').evaluate(async (canvas) => {
+      const samples = new Set()
+      for (let i = 0; i < 4; i++) {
+        await new Promise(requestAnimationFrame)
+        samples.add(canvas.toDataURL())
+      }
+      return samples.size
+    })
+    assert.equal(frames === 1, reduced, 'Only the reduced-motion board stays visually still during the fall')
+    await playing.waitFor({ state: 'detached', timeout: 10000 })
+    assert.equal(await page.evaluate(() => window.qaPlinkoEarlyFrame), true)
+    assert.equal(await bin.getAttribute('data-index'), '0')
+    assert.equal(await bin.evaluate((node) => getComputedStyle(node).animationName), reduced ? 'none' : 'bounce-bin-hit')
+    const after = await saved(page)
+    assert.equal(after.history.length, before.history.length + 1)
+    const { id, stake, net } = after.history[0]
+    assert.deepEqual([id, stake, net], ['plinko', 100, 70000])
+    assert.deepEqual([after.balance, after.duelBalance, after.guestBalance],
+      [before.balance + 70000, before.duelBalance, before.guestBalance])
+  }
+}
