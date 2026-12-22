@@ -889,3 +889,28 @@
   40% { transform: scale(1.16); filter: brightness(1.8); }
   100% { transform: scale(1); filter: brightness(1); }
 }
+
+@media (prefers-reduced-motion: reduce) {
+  .risk-crash::before,
+  .risk-crash *,
+  .risk-mines *,
+  .risk-mines *::before {
+    animation: none;
+    transition: none;
+  }
+
+  .risk-crash[data-state="crashed"] .risk-stage,
+  .risk-crash[data-state="crashed"] .risk-rocket-svg,
+  .risk-splash.risk-show,
+  .risk-tile:not(:disabled):hover::before,
+  .risk-tile.risk-mine-hit {
+    animation: none;
+  }
+
+  .risk-splash.risk-show,
+  .risk-btn:not(:disabled):is(:hover, :active),
+  .risk-tile:not(:disabled):hover,
+  .risk-mine-option:not(:disabled):hover {
+    transform: none;
+  }
+}
