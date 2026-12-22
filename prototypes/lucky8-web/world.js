@@ -1112,6 +1112,7 @@
     let panelState
     let updatePanel
     let returnFocus
+    let returnFocusKey
     let recentPads = ''
     const motion = window.matchMedia?.('(prefers-reduced-motion: reduce)')
 
@@ -1495,11 +1496,12 @@
       updatePanel()
     }
 
-    function openPanel(type, source, index) {
+    function openPanel(type, source, target) {
       note()
       clearInput()
       returnFocus = source
-      panelState = { type, index }
+      returnFocusKey = target.key
+      panelState = { type, index: target.index }
       renderPanel()
       try { panel.showModal() } catch { panel.setAttribute('open', '') }
       close.focus()
@@ -1512,10 +1514,15 @@
       if (typeof panel.close === 'function') panel.close()
       else panel.removeAttribute('open')
       if (restore) {
-        const target = returnFocus?.isConnected && (view || fallbackList.contains(returnFocus)) ? returnFocus : view ? stage : fallbackTitle
-        target.focus({ preventScroll: true })
+        if (view) {
+          (returnFocus?.isConnected ? returnFocus : stage).focus({ preventScroll: true })
+        } else {
+          const button = fallbackList.querySelector(`button[data-world-target="${returnFocusKey}"]`)
+          ;(button || fallbackTitle).focus({ preventScroll: true })
+        }
       }
       returnFocus = undefined
+      returnFocusKey = undefined
     }
 
     function transact(action, success) {
@@ -1564,13 +1571,13 @@
       switch (target.kind) {
         case 'entrance': enter('casino'); break
         case 'exit': enter('street'); break
-        case 'parcel': ownsParcel() ? enter('owner') : openPanel('parcel', source); break
-        case 'office': openPanel('office', source); break
+        case 'parcel': ownsParcel() ? enter('owner') : openPanel('parcel', source, target); break
+        case 'office': openPanel('office', source, target); break
         case 'game': options.play(target.key); break
         case 'pad': {
           const machine = snapshot.tycoon.slots[target.index]
           if (machine && catalog.has(machine)) options.play(machine)
-          else if (!machine) openPanel('build', source, target.index)
+          else if (!machine) openPanel('build', source, target)
           break
         }
       }
