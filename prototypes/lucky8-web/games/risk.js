@@ -59,6 +59,7 @@
       var lastX = 7;
       var lastY = 88;
       var maxMultiplier = 50;
+      var reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 
       root.innerHTML = '' +
         '<div class="risk-crash" data-state="idle">' +
@@ -208,6 +209,15 @@
         return Math.max(1, Math.floor(value * 100) / 100);
       }
 
+      function advanceVisual(mult) {
+        if (reducedMotion.matches) return;
+        var p = pointFor(mult);
+        points.push(p);
+        if (points.length > 720) points.shift();
+        drawLive();
+        updateRocket(p[0], p[1]);
+      }
+
       function updateFrame(now) {
         if (!inRound || settled) return;
         current = Math.floor(multiplierAt(now) * 100) / 100;
@@ -216,11 +226,7 @@
           crashNow();
           return;
         }
-        var p = pointFor(current);
-        points.push(p);
-        if (points.length > 720) points.shift();
-        drawLive();
-        updateRocket(p[0], p[1]);
+        advanceVisual(current);
         updateHud();
         var whole = Math.floor(current);
         if (whole > lastTick) {
@@ -247,10 +253,7 @@
 
       function crashNow() {
         if (!inRound || settled) return;
-        var p = pointFor(crashPoint);
-        points.push(p);
-        drawLive();
-        updateRocket(p[0], p[1]);
+        advanceVisual(crashPoint);
         updateHud();
         winEl.textContent = '0,00';
         playSound(api, 'pop');
