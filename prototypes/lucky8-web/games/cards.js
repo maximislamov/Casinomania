@@ -527,6 +527,10 @@
       panel.appendChild(odds);
 
       var actions = el('div', 'cards-actions');
+      actions.tabIndex = -1;
+      actions.setAttribute('role', 'group');
+      actions.setAttribute('aria-label', 'Hi-Lo-Aktionen');
+      var returnAction = null;
       var startBtn = el('button', 'primary', 'Start');
       var highBtn = el('button', 'secondary', '▲ Höher');
       var lowBtn = el('button', 'secondary', '▼ Niedriger');
@@ -593,6 +597,7 @@
       }
 
       function updateButtons() {
+        var focused = document.activeElement;
         var playing = state.phase === 'playing';
         var canAct = playing && !state.busy;
         var highChance = state.current ? chanceFor(state.current.rank, 'high') : 0;
@@ -602,6 +607,16 @@
         setButtonState(lowBtn, state.phase !== 'idle' && state.phase !== 'done', canAct && lowChance > 0);
         setButtonState(cashBtn, state.phase !== 'idle' && state.phase !== 'done', canAct && state.wins > 0);
         cashBtn.textContent = state.wins > 0 ? 'Auszahlen ' + fmt(state.multiplier, 2) + '×' : 'Auszahlen';
+        if (focused !== actions && !(actions.contains(focused) && focused.disabled)) {
+          returnAction = null;
+          return;
+        }
+        if (focused !== actions) returnAction = focused;
+        // Prefer the previous action unless the revealed rank makes it unavailable.
+        var target = returnAction && !returnAction.disabled ? returnAction
+          : !startBtn.disabled ? startBtn : !highBtn.disabled ? highBtn : !lowBtn.disabled ? lowBtn : actions;
+        if (target !== actions) returnAction = null;
+        if (target !== document.activeElement) target.focus({ preventScroll: true });
       }
 
       function render() {
@@ -736,6 +751,9 @@
         sound(api, 'flip');
       }
 
+      actions.addEventListener('keydown', function (event) {
+        if (event.key === 'Enter' && event.repeat) event.preventDefault();
+      });
       startBtn.addEventListener('click', startRound);
       highBtn.addEventListener('click', function () { guess('high'); });
       lowBtn.addEventListener('click', function () { guess('low'); });
