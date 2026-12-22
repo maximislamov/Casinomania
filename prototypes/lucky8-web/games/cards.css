@@ -596,6 +596,21 @@
   }
 }
 
+@media (prefers-reduced-motion: reduce) {
+  .cards-table::after,
+  .cards-hilo-panel::after,
+  .cards-card-enter,
+  .cards-multi-orb,
+  .cards-multi-orb::before {
+    animation: none;
+  }
+
+  .cards-card-inner,
+  .cards-odds-fill {
+    transition: none;
+  }
+}
+
 @media (max-width: 520px) {
   .cards-game {
     --cards-card-w: clamp(42px, 13vw, 56px);
