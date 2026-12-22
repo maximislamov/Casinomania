@@ -24,7 +24,7 @@ async function walk(page, keys, caption) {
   }
 }
 
-async function scenario(browser, { legacy, fallback = false } = {}, run) {
+async function scenario(browser, { legacy, fallback = false, pauseShifts = false } = {}, run) {
   const context = await browser.newContext({ offline: true, viewport: { width: 1440, height: 900 } })
   const remote = []
   context.on('request', (request) => {
@@ -38,7 +38,7 @@ async function scenario(browser, { legacy, fallback = false } = {}, run) {
     const page = await context.newPage()
     const errors = []
     page.on('pageerror', (error) => errors.push(error.message))
-    await page.addInitScript(({ legacy, fallback }) => {
+    await page.addInitScript(({ legacy, fallback, pauseShifts }) => {
       if (legacy && !localStorage.getItem('lucky8.v2')) {
         localStorage.setItem('lucky8.v1', JSON.stringify(legacy))
       }
@@ -49,7 +49,14 @@ async function scenario(browser, { legacy, fallback = false } = {}, run) {
           return getContext.call(this, kind, ...args)
         }
       }
-    }, { legacy, fallback })
+      if (pauseShifts) {
+        const schedule = window.setInterval
+        window.setInterval = (callback, delay, ...args) => {
+          if (delay === window.Lucky8Tycoon?.SHIFT_MS) return 0
+          return schedule.call(window, callback, delay, ...args)
+        }
+      }
+    }, { legacy, fallback, pauseShifts })
     await page.goto(pathToFileURL(offlineFile).href)
     assert.equal(await page.evaluate(() => navigator.onLine), false)
     assert.equal(await page.evaluate(() => typeof window.Lucky8Property?.dispatch), 'function', 'Use a build with the M1D host')
@@ -137,15 +144,54 @@ async function legacyOwner(page) {
   assert.equal((await saved(page)).balance, fixtures.find(({ name }) => name === 'owner').legacy.balance)
 }
 
+async function hireRequiresSeparateEnter(page) {
+  await action(page, 'Privatcasino betreten').click()
+  await area(page, 'owner', 'text').waitFor()
+  const office = page.locator('.world-fallback [data-world-target="office"]')
+  await office.press('Enter')
+  const panel = page.locator('.world-panel[open]')
+  const offer = action(page, 'Mitarbeiter einstellen')
+  const confirm = action(page, 'Mitarbeiter einstellen \u00b7 1.300 Chips')
+  async function holdEnter(button) {
+    await button.focus()
+    await page.keyboard.down('Enter')
+    try {
+      await page.keyboard.down('Enter')
+    } finally {
+      await page.keyboard.up('Enter')
+    }
+  }
+  const rawSave = () => page.evaluate(() => localStorage.getItem('lucky8.v2'))
+  const beforeRaw = await rawSave()
+  const before = JSON.parse(beforeRaw)
+  await holdEnter(offer)
+  assert.equal(await panel.locator('h2').textContent(), 'Mitarbeiter einstellen', 'Held Enter must not confirm hiring')
+  assert.equal(await rawSave(), beforeRaw)
+  assert.equal(await confirm.evaluate((button) => button === document.activeElement), true)
+
+  await holdEnter(confirm)
+  assert.equal(await panel.locator('h2').textContent(), 'B\u00fcro', 'Held Enter must not close the office after hiring')
+  assert.equal(await panel.locator('.world-close').evaluate((button) => button === document.activeElement), true)
+  const hiredRaw = await rawSave()
+  const hired = JSON.parse(hiredRaw)
+  assert.deepEqual(hired, { ...before, revision: before.revision + 1, balance: before.balance - 130000,
+    venues: [{ ...before.venues[0], staff: [{ role: 'legacy', count: 1 }] }] })
+  await page.keyboard.press('Escape')
+  await panel.waitFor({ state: 'hidden' })
+  assert.equal(await office.evaluate((button) => button === document.activeElement), true)
+  assert.equal(await rawSave(), hiredRaw)
+}
+
 async function main() {
   const browser = await chromium.launch({ channel: 'chrome', chromiumSandbox: true })
   try {
     const guest = fixtures.find(({ name }) => name === 'guest').legacy
     const owner = fixtures.find(({ name }) => name === 'owner').legacy
+    await scenario(browser, { legacy: { ...owner, balance: 2000000, tycoon: { ...owner.tycoon, staff: 0 } }, fallback: true, pauseShifts: true }, hireRequiresSeparateEnter)
     await scenario(browser, {}, withoutFunds)
     await scenario(browser, { legacy: { ...guest, balance: 1510000, bet: 10 } }, buildAndReturn)
     await scenario(browser, { legacy: owner, fallback: true }, legacyOwner)
-    console.log(`Chrome ${browser.version()}: all three M1 offline cases passed (${offlineFile})`)
+    console.log(`Chrome ${browser.version()}: all four M1 offline cases passed (${offlineFile})`)
   } finally {
     await browser.close()
   }
