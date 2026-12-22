@@ -332,7 +332,7 @@ function showGame(id) {
 
   function settle() {
     if (session !== activeGame || !session.settlement) return
-    const { payout, message, history } = session.settlement
+    const { payout, message, history, onSaved } = session.settlement
     const wager = session.wager
     const next = { ...state, [walletKey]: state[walletKey] + payout }
     if (session.localDuel) next.guestBalance += 2 * wager * 100 - payout
@@ -365,6 +365,7 @@ function showGame(id) {
     result.title = result.textContent
     sound(history.net > 0 ? 'win' : history.net < 0 ? 'lost' : 'pop')
     toast(amount, tone)
+    onSaved?.()
   }
 
   retry.querySelector('button').onclick = settle
@@ -441,12 +442,15 @@ function showGame(id) {
       session.settlement = { payout: session.wager * 100, message: 'Einsatz zurück' }
       settle()
     },
-    finish(multiplier, message) {
+    finish(multiplier, message, onSaved) {
       if (session !== activeGame || !session.wager || session.settlement) return
       const wager = session.wager
       const payout = Math.round(multiplier * wager * 100)
       if (!Number.isSafeInteger(payout) || payout < 0) throw new Error('Ungültige Auszahlung')
-      session.settlement = { payout, message, history: { id, time: Date.now(), stake: wager, net: payout - wager * 100 } }
+      session.settlement = {
+        payout, message, onSaved,
+        history: { id, time: Date.now(), stake: wager, net: payout - wager * 100 },
+      }
       settle()
     },
   }

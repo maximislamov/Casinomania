@@ -164,7 +164,18 @@
       const label = winner === -1 ? 'Unentschieden' : local ? player(winner) + ' gewinnt!' :
         winner === seat ? 'Du gewinnst!' : 'Runde verloren'
       const perspective = local ? 0 : seat
-      api.finish(1 + (perspective ? -difference : difference), label)
+      const multiplier = 1 + (perspective ? -difference : difference)
+      if (local) {
+        phase = 'settling'
+        render('<h3>Abrechnung ausstehend</h3>')
+        api.finish(multiplier, label, () => showResult(results, winner, label))
+      } else {
+        api.finish(multiplier, label)
+        showResult(results, winner, label)
+      }
+    }
+
+    function showResult(results, winner, label) {
       const panels = results.map((r, i) => banner(i, r.value, r.detail, i === winner)).join('')
       lastResult = `<small>Runde ${round} · ${amount(stake * 2)} Chips</small>
         <div class="duo-versus duo-reveal">${panels}</div><h3>${label}</h3>`
