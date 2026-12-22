@@ -150,6 +150,8 @@
     var settledNumber = null;
     var raf = 0;
     var renderer;
+    var reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+    var startPose;
 
     function selectionLabel() {
       if (selection.type === 'color') return selection.value === 'red' ? 'Rot' : 'Schwarz';
@@ -201,6 +203,9 @@
       var rim = radius * 0.98;
       var pocketOuter = radius * 0.82;
       var pocketInner = radius * 0.535;
+      var still = running && reducedMotion.matches ? startPose : null;
+      var rotation = still ? still.rotation : wheelRotation;
+      var visibleBall = still ? still.ball : ball;
 
       ctx.clearRect(0, 0, w, h);
 
@@ -239,7 +244,7 @@
 
       for (var i = 0; i < 37; i += 1) {
         var number = WHEEL_ORDER[i];
-        var a0 = wheelRotation + i * SEGMENT - Math.PI / 2;
+        var a0 = rotation + i * SEGMENT - Math.PI / 2;
         var a1 = a0 + SEGMENT;
         var isRed = !!RED_NUMBERS[number];
         var fill = number === 0 ? '#079a68' : isRed ? '#d91f52' : '#17192b';
@@ -284,7 +289,7 @@
       ctx.stroke();
 
       for (var spoke = 0; spoke < 4; spoke += 1) {
-        var sa = wheelRotation * 0.35 + spoke * Math.PI / 2 + Math.PI / 4;
+        var sa = rotation * 0.35 + spoke * Math.PI / 2 + Math.PI / 4;
         ctx.save();
         ctx.translate(cx, cy);
         ctx.rotate(sa);
@@ -333,9 +338,9 @@
       ctx.fill();
       ctx.restore();
 
-      var ballRadius = radius * ball.radiusRatio;
-      var bx = cx + Math.cos(ball.angle) * ballRadius;
-      var by = cy + Math.sin(ball.angle) * ballRadius;
+      var ballRadius = radius * visibleBall.radiusRatio;
+      var bx = cx + Math.cos(visibleBall.angle) * ballRadius;
+      var by = cy + Math.sin(visibleBall.angle) * ballRadius;
       var br = Math.max(3.5, radius * 0.043);
       ctx.save();
       ctx.shadowColor = 'rgba(0,0,0,0.7)';
@@ -407,6 +412,7 @@
 
       var wager = api.start();
       if (!wager) return;
+      startPose = { rotation: startRotation, ball: { angle: startAngle, radiusRatio: startRadius } };
 
       running = true;
       finished = false;

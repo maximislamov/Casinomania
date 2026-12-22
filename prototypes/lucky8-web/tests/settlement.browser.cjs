@@ -9,6 +9,74 @@ const { chromium } = require(process.env.PLAYWRIGHT_CORE || 'playwright-core')
 const url = pathToFileURL(join(__dirname, '../dist/Lucky8-3D.html')).href
 const saved = (page) => page.evaluate(() => JSON.parse(localStorage.getItem('lucky8.v2')))
 
+test('offline Roulette reduces motion without changing settlement', async () => {
+  const browser = await chromium.launch({ channel: 'chrome', chromiumSandbox: true })
+  try {
+    const context = await browser.newContext({ offline: true, serviceWorkers: 'block' })
+    const remote = []
+    context.on('request', (request) => {
+      if (/^https?:/.test(request.url())) remote.push(request.url())
+    })
+    await context.routeWebSocket(/^wss?:/, (socket) => {
+      remote.push(socket.url())
+      return socket.close()
+    })
+    const page = await context.newPage()
+    const errors = []
+    page.on('pageerror', (error) => errors.push(error.message))
+    await page.goto(url)
+    await page.evaluate(() => {
+      const random = Crypto.prototype.getRandomValues
+      Crypto.prototype.getRandomValues = function (array) {
+        if (!(array instanceof Uint32Array) || array.length !== 1) return random.call(this, array)
+        return array.fill(Math.floor(32.5 / 37 * 2 ** 32))
+      }
+      navigate('roulette')
+    })
+    const canvas = page.locator('.spin-wheel-canvas')
+    const play = page.locator('.spin-spin-button')
+    const playing = page.locator('.stake.playing')
+    const badge = page.locator('.spin-result-badge')
+    for (const reduced of [true, false]) {
+      await page.emulateMedia({ reducedMotion: reduced ? 'reduce' : 'no-preference' })
+      const before = await saved(page)
+      await play.click()
+      await playing.waitFor()
+      assert.equal(await badge.evaluate((node) => getComputedStyle(node).opacity), '0')
+      assert.equal(await page.locator('.spin-number-select').isDisabled(), true)
+      const frames = await canvas.evaluate(async (node) => {
+        const images = new Set()
+        for (let i = 0; i < 5; i++) {
+          await new Promise(requestAnimationFrame)
+          images.add(node.toDataURL())
+        }
+        return [...images]
+      })
+      assert.equal(frames.length === 1, reduced, 'Only the reduced-motion Roulette wheel stays visually still')
+      await playing.waitFor({ state: 'detached', timeout: 10000 })
+      assert.equal(await badge.textContent(), '32 Rot')
+      const appearance = await badge.evaluate((node) => {
+        const style = getComputedStyle(node)
+        return [style.animationName, style.opacity, style.transform]
+      })
+      if (reduced) {
+        assert.deepEqual(appearance, ['none', '1', 'none'], 'Reduced-motion result badge must be fully visible')
+        assert.notEqual(await canvas.evaluate((node) => node.toDataURL()), frames[0], 'The wheel reveals the result after the spin')
+      } else assert.equal(appearance[0], 'spin-badge-in')
+      const after = await saved(page)
+      assert.equal(after.history.length, before.history.length + 1)
+      const { id, stake, net } = after.history[0]
+      assert.deepEqual([id, stake, net], ['roulette', 100, 10000])
+      assert.deepEqual([after.balance, after.duelBalance, after.guestBalance],
+        [before.balance + 10000, before.duelBalance, before.guestBalance])
+    }
+    assert.deepEqual(errors, [])
+    assert.deepEqual(remote, [])
+  } finally {
+    await browser.close()
+  }
+})
+
 for (const id of ['slots', 'coin']) {
   test(`offline ${id} settlement retries after a failed write without paying twice`, async () => {
     const browser = await chromium.launch({ channel: 'chrome', chromiumSandbox: true })
