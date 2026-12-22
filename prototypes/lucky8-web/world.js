@@ -1243,6 +1243,10 @@
       }
     }
 
+    function fallbackButton(key) {
+      return key && [...fallbackList.querySelectorAll('button')].find((button) => button.dataset.worldTarget === key)
+    }
+
     function buildFallback() {
       const state = snapshot.tycoon
       const key = `${position.area}:${ownsParcel()}:${buildOffer()?.price}:${rank.capacity}:${state.slots.join(',')}`
@@ -1266,10 +1270,7 @@
         }
         return li
       }))
-      if (oldFocus) {
-        const target = [...fallbackList.querySelectorAll('button')].find((button) => button.dataset.worldTarget === oldFocus)
-        ;(target || fallbackTitle).focus({ preventScroll: true })
-      }
+      if (oldFocus) (fallbackButton(oldFocus) || fallbackTitle).focus({ preventScroll: true })
     }
 
     function setProgress() {
@@ -1566,10 +1567,10 @@
         case 'exit': enter('street'); break
         case 'parcel': ownsParcel() ? enter('owner') : openPanel('parcel', source); break
         case 'office': openPanel('office', source); break
-        case 'game': options.play(target.key); break
+        case 'game': options.play(target.key, target.key); break
         case 'pad': {
           const machine = snapshot.tycoon.slots[target.index]
-          if (machine && catalog.has(machine)) options.play(machine)
+          if (machine && catalog.has(machine)) options.play(machine, target.key)
           else if (!machine) openPanel('build', source, target.index)
           break
         }
@@ -1701,6 +1702,9 @@
         }
       }
     })
+    on(fallbackList, 'keydown', (event) => {
+      if (event.key === 'Enter' && event.repeat && event.target.matches('button[data-world-target]')) event.preventDefault()
+    })
     on(window, 'keyup', (event) => movement.delete(event.key.toLowerCase()))
     on(window, 'blur', clearInput)
     on(document, 'visibilitychange', clearInput)
@@ -1720,7 +1724,10 @@
       } else on(window, 'resize', resize)
       animation = window.requestAnimationFrame(animate)
     }
-    if (focusOnEntry) (view ? stage : fallbackTitle).focus({ preventScroll: true })
+    if (focusOnEntry || options.focusTarget) {
+      const target = view ? stage : fallbackButton(options.focusTarget) || fallbackTitle
+      target.focus({ preventScroll: true })
+    }
 
     return { refresh, dispose() {
       if (disposed) return

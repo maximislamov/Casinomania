@@ -111,11 +111,14 @@ async function buildAndReturn(page) {
   await walk(page, ['a', 'w'], 'Lucky 7 spielen')
   const before = await page.evaluate(() => window.m1Avatar)
   await page.keyboard.press('e')
+  const back = page.locator('.table-heading [data-page="world"]')
+  assert.equal(await back.evaluate((button) => button === document.activeElement), true, 'Entering a 3D station focuses Return')
   await page.locator('.spin-slot-button').click()
   await action(page, 'Drehen').waitFor()
   assert.equal((await saved(page)).history[0].id, 'slots')
-  await page.locator('nav [data-page="world"]').click()
+  await back.press('Enter')
   await area(page, 'owner').waitFor()
+  assert.equal(await page.locator('.world-stage').evaluate((stage) => stage === document.activeElement), true)
   assert.deepEqual(await page.evaluate(() => window.m1Avatar), before)
   await walk(page, ['ArrowRight', 'ArrowDown'], 'Zur Straße')
   await page.keyboard.press('e')
@@ -132,9 +135,39 @@ async function buildAndReturn(page) {
 async function legacyOwner(page) {
   await action(page, 'Privatcasino betreten').click()
   await area(page, 'owner', 'text').waitFor()
-  await action(page, 'Lucky 7 spielen').click()
-  await page.locator('.spin-slot-button').waitFor()
-  assert.equal((await saved(page)).balance, fixtures.find(({ name }) => name === 'owner').legacy.balance)
+  const station = page.locator('.world-fallback [data-world-target="pad-1"]')
+  const back = page.locator('.table-heading [data-page="world"]')
+  const slots = page.locator('.spin-slot-button')
+  const rawSave = () => page.evaluate(() => localStorage.getItem('lucky8.v2'))
+  const before = await saved(page)
+  await station.focus()
+  await page.keyboard.down('Enter')
+  try {
+    await slots.waitFor()
+    assert.equal(await back.evaluate((button) => button === document.activeElement), true)
+    const opened = await rawSave()
+    await page.keyboard.down('Enter')
+    assert.equal(await back.isVisible(), true, 'Held Enter must not leave the station')
+    assert.equal(await rawSave(), opened)
+  } finally {
+    await page.keyboard.up('Enter')
+  }
+  await page.keyboard.down('Enter')
+  try {
+    await area(page, 'owner', 'text').waitFor()
+    assert.equal(await station.evaluate((button) => button === document.activeElement), true)
+    const returned = await rawSave()
+    await page.keyboard.down('Enter')
+    assert.equal(await slots.count(), 0, 'Held Enter must not reopen the station')
+    assert.equal(await rawSave(), returned)
+  } finally {
+    await page.keyboard.up('Enter')
+  }
+  await page.keyboard.press('Enter')
+  await slots.waitFor()
+  const after = await saved(page)
+  assert.equal(after.balance, before.balance)
+  assert.deepEqual(after.history, before.history)
 }
 
 async function main() {

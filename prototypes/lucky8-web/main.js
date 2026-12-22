@@ -463,10 +463,11 @@ function dispatch(command) {
     save({ ...state, ...updates }, { ...worldSave, buildReceipt }))
 }
 
-function showWorld() {
+function showWorld(focusTarget) {
   worldView = window.Lucky8World.mount(main, {
     games: Object.entries(catalog).map(([id, game]) => ({ id, name: game.name, type: game.type })),
     tycoon,
+    focusTarget,
     read: () => ({ balance: state.balance, tycoon: state.tycoon }),
     readWorld: () => ({ ...saveDomain.readWorld(worldSave), offers: property.offers(worldSave) }),
     dispatch,
@@ -510,12 +511,17 @@ function showWorld() {
       sound('pop')
       return null
     },
-    play: navigate,
+    play(id, targetKey) {
+      navigate(id)
+      activeGame.worldTarget = targetKey
+      $('.table-heading [data-page="world"]').focus({ preventScroll: true })
+    },
     format: (amount) => fmt(amount / 100),
   })
 }
 
 function openPage(next) {
+  const focusTarget = activeGame?.worldTarget
   if (activeGame) {
     activeGame.cleanup?.()
     activeGame = null
@@ -526,7 +532,7 @@ function openPage(next) {
   document
     .querySelectorAll('nav button')
     .forEach((b) => b.classList.toggle('current', b.dataset.page === page))
-  if (page === 'world') showWorld()
+  if (page === 'world') showWorld(focusTarget)
   else if (page === 'lobby') showLobby()
   else if (page === 'history') showHistory()
   else if (page === 'favorites') {
@@ -559,6 +565,12 @@ function navigate(next) {
   }
   openPage(next)
 }
+
+main.addEventListener('keydown', (event) => {
+  if (event.key === 'Enter' && event.repeat && event.target.matches('.table-heading [data-page="world"]')) {
+    event.preventDefault()
+  }
+})
 
 document.addEventListener('click', (e) => {
   const button = e.target.closest('button')
