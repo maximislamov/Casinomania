@@ -373,7 +373,7 @@
                 '<div><span>Auszahlung</span><strong class="risk-mine-win">0,00</strong></div>' +
               '</div>' +
               '<div class="risk-next">Nächster: <strong class="risk-next-mult">–</strong></div>' +
-              '<div class="risk-mine-status">Minen wählen und starten</div>' +
+              '<div class="risk-mine-status" role="status">Minen wählen und starten</div>' +
               '<div class="risk-mines-actions">' +
                 '<button type="button" class="primary risk-btn risk-mines-start">Start</button>' +
                 '<button type="button" class="primary risk-btn risk-mines-cashout" disabled>Auszahlen</button>' +
@@ -416,6 +416,7 @@
           tile.type = 'button';
           tile.className = 'risk-tile';
           tile.disabled = true;
+          tile.tabIndex = -1;
           tile.setAttribute('aria-label', 'Feld ' + (i + 1));
           tile.innerHTML = '<span class="risk-tile-core"><span class="risk-tile-glow"></span><span class="risk-tile-icon"></span></span>';
           board.appendChild(tile);
@@ -427,6 +428,7 @@
         for (var i = 0; i < tiles.length; i++) {
           tiles[i].className = 'risk-tile';
           tiles[i].disabled = true;
+          tiles[i].tabIndex = -1;
           var icon = tiles[i].querySelector('.risk-tile-icon');
           if (icon) icon.innerHTML = '';
         }
@@ -466,8 +468,29 @@
         if (api && typeof api.finish === 'function') api.finish(multiplier, outcome);
       }
 
+      function setBoardTarget(tile, focus) {
+        for (var i = 0; i < tiles.length; i++) tiles[i].tabIndex = tiles[i] === tile ? 0 : -1;
+        if (tile && focus) tile.focus();
+      }
+
+      function onBoardKeyDown(event) {
+        if (!inRound || event.altKey || event.ctrlKey || event.metaKey) return;
+        var current = tiles.indexOf(event.target);
+        var step = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -5, ArrowDown: 5 }[event.key];
+        if (current < 0 || typeof step !== 'number') return;
+        event.preventDefault();
+        for (var i = current + step; i >= 0 && i < tiles.length; i += step) {
+          if (Math.abs(step) === 1 && Math.floor(i / 5) !== Math.floor(current / 5)) break;
+          if (!tiles[i].disabled) {
+            setBoardTarget(tiles[i], true);
+            break;
+          }
+        }
+      }
+
       function lockBoard() {
         for (var i = 0; i < tiles.length; i++) tiles[i].disabled = true;
+        setBoardTarget(null, false);
       }
 
       function unlockBoard() {
@@ -494,7 +517,7 @@
         }
       }
 
-      function endRound(state, text) {
+      function endRound(state, text, restore) {
         inRound = false;
         settled = true;
         nextEl.textContent = '–';
@@ -505,28 +528,31 @@
         cashoutBtn.disabled = true;
         setPickerEnabled(true);
         lockBoard();
+        if (restore) startBtn.focus();
       }
 
-      function cashoutRound(auto) {
+      function cashoutRound(auto, restore) {
         if (!inRound || settled || safeCount < 1) return;
         currentMultiplier = multiplierFor(safeCount, mineCount);
         updateStats();
         playSound(api, 'pop');
-        endRound('cashed', auto ? 'Alles gesichert' : 'Gewinn gesichert');
+        endRound('cashed', auto ? 'Alles gesichert' : 'Gewinn gesichert', restore || document.activeElement === cashoutBtn);
         var gems = safeCount === 1 ? '1 Edelstein' : safeCount + ' Edelsteine';
         finalize(currentMultiplier, gems + ' bei ' + fmtMult(currentMultiplier) + ' gesichert');
       }
 
       function hitMine(index) {
         if (!inRound || settled) return;
+        var restore = board.contains(document.activeElement);
         revealBoard(index);
         playSound(api, 'pop');
         winEl.textContent = '0,00';
-        endRound('lost', 'Mine getroffen');
+        endRound('lost', 'Mine getroffen', restore);
         finalize(0, 'Mine auf Feld ' + (index + 1) + ' getroffen');
       }
 
       function revealSafe(tile) {
+        var restore = document.activeElement === tile;
         tile.disabled = true;
         tile.classList.add('risk-revealed', 'risk-safe');
         setTileIcon(tile, gemSvg);
@@ -535,7 +561,13 @@
         playSound(api, 'flip');
         updateStats();
         statusEl.textContent = safeCount + ' sicher';
-        if (safeCount >= 25 - mineCount) cashoutRound(true);
+        if (safeCount >= 25 - mineCount) {
+          cashoutRound(true, restore);
+          return;
+        }
+        var index = tiles.indexOf(tile);
+        var next = tiles.slice(index + 1).concat(tiles.slice(0, index)).find(function (candidate) { return !candidate.disabled; });
+        setBoardTarget(next, restore);
       }
 
       function onBoardClick(event) {
@@ -571,11 +603,13 @@
         safeCount = 0;
         currentMultiplier = 1;
         box.setAttribute('data-state', 'running');
-        statusEl.textContent = 'Edelsteine wählen';
+        statusEl.textContent = 'Edelsteine wählen · Pfeiltasten zum Bewegen';
+        var restore = document.activeElement === startBtn;
         startBtn.disabled = true;
         cashoutBtn.disabled = true;
         setPickerEnabled(false);
         unlockBoard();
+        setBoardTarget(tiles[0], restore);
         updateStats();
         playSound(api, 'flip');
       }
@@ -588,6 +622,13 @@
 
       buildBoard();
       setMineCount(mineCount);
+      listen(listeners, box, 'keydown', function (event) {
+        if (event.key === 'Enter' && event.repeat) event.preventDefault();
+      });
+      listen(listeners, board, 'keydown', onBoardKeyDown);
+      listen(listeners, board, 'focusin', function (event) {
+        if (tiles.indexOf(event.target) >= 0 && !event.target.disabled) setBoardTarget(event.target, false);
+      });
       listen(listeners, startBtn, 'click', startRound);
       listen(listeners, cashoutBtn, 'click', function () { cashoutRound(false); });
       listen(listeners, board, 'click', onBoardClick);
