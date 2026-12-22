@@ -307,6 +307,7 @@ function showGame(id) {
   const stake = $('.stake')
   const result = $('.result')
   const retry = $('#retry-settlement')
+  const retryButton = retry.querySelector('button')
   const session = { id, wager: 0, multiplayer: catalog[id].type === 'Multiplayer' }
   activeGame = session
   const walletKey = session.multiplayer ? 'duelBalance' : 'balance'
@@ -367,7 +368,13 @@ function showGame(id) {
     toast(amount, tone)
   }
 
-  retry.querySelector('button').onclick = settle
+  retryButton.onclick = () => {
+    settle()
+    completeLeave(session)
+  }
+  retryButton.onkeydown = (event) => {
+    if (session.leaveTo && event.key === 'Enter' && event.repeat) event.preventDefault()
+  }
   setBet(state.bet)
   input.onfocus = () => input.select()
   input.onchange = () => setBet(input.value)
@@ -537,12 +544,17 @@ function openPage(next) {
   window.scrollTo(0, 0)
 }
 
+function completeLeave(session) {
+  if (session === activeGame && session.leaveTo && !session.wager) openPage(session.leaveTo)
+}
+
 function navigate(next) {
   if (activeGame?.settlement) {
     $('#retry-settlement button').focus()
     return
   }
   if (activeGame?.wager) {
+    const session = activeGame
     dialog(
       'Runde verlassen?',
       `<p>${activeGame.multiplayer ? 'Das Duell wird abgebrochen. Beide bekommen ihren Einsatz zurück.' :
@@ -550,8 +562,10 @@ function navigate(next) {
       <button class="primary" id="stay">Weiterspielen</button>
       <button class="secondary" id="confirm">Verlassen</button>`,
       () => {
-        activeGame.abandon()
-        if (!activeGame.wager) openPage(next)
+        session.leaveTo = next
+        session.abandon()
+        if (session.wager) $('#retry-settlement button').focus()
+        else completeLeave(session)
       },
     )
     $('#stay').onclick = () => modal.close()
