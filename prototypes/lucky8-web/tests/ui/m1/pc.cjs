@@ -69,6 +69,52 @@ async function withoutFunds(page) {
   assert.match(await page.locator('.world-panel-hint').textContent(), /fehlen Spielchips/)
 }
 
+async function slotsMotionPreference(page) {
+  const target = (id) => page.locator(`.world-fallback [data-world-target="${id}"]`)
+  await target('entrance').press('Enter')
+  await area(page, 'casino', 'text').waitFor()
+  await target('slots').press('Enter')
+  await page.locator('.quick [data-value="100"]').click()
+  await page.evaluate(() => {
+    const samples = [0, 0, 16, 0, 8, 0].map((slot) => Math.floor((slot + 0.5) / 24 * 2 ** 32))
+    const random = Crypto.prototype.getRandomValues
+    let i = 0
+    Crypto.prototype.getRandomValues = function (array) {
+      if (!(array instanceof Uint32Array) || array.length !== 1) return random.call(this, array)
+      return array.fill(samples[i++ % samples.length])
+    }
+  })
+  const canvas = page.locator('.spin-slot-canvas')
+  const play = page.locator('.spin-slot-button')
+  const playing = page.locator('.stake.playing')
+  const status = page.locator('.spin-slot-status')
+  for (const reduced of [true, false]) {
+    await page.emulateMedia({ reducedMotion: reduced ? 'reduce' : 'no-preference' })
+    const before = await saved(page)
+    await play.click()
+    await playing.waitFor()
+    const frames = await canvas.evaluate(async (node) => {
+      const samples = new Set()
+      for (let i = 0; i < 5; i++) {
+        await new Promise(requestAnimationFrame)
+        samples.add(node.toDataURL())
+      }
+      return [...samples]
+    })
+    assert.equal(frames.length === 1, reduced, 'Only the reduced-motion Lucky 7 reels stay visually still')
+    await playing.waitFor({ state: 'detached', timeout: 10000 })
+    assert.equal(await status.locator('strong').textContent(), '3\u00d77')
+    assert.equal(await status.evaluate((node) => getComputedStyle(node).animationName), reduced ? 'none' : 'spin-win-flash')
+    if (reduced) assert.notEqual(await canvas.evaluate((node) => node.toDataURL()), frames[0], 'Final symbols are painted after settlement')
+    const after = await saved(page)
+    assert.equal(after.history.length, before.history.length + 1)
+    const { id, stake, net } = after.history[0]
+    assert.deepEqual([id, stake, net], ['slots', 100, 240000])
+    assert.deepEqual([after.balance, after.duelBalance, after.guestBalance],
+      [before.balance + 240000, before.duelBalance, before.guestBalance])
+  }
+}
+
 async function buildAndReturn(page) {
   await page.evaluate(() => {
     // Sample the rendered avatar to distinguish returning to the table from
@@ -143,6 +189,8 @@ async function main() {
     const guest = fixtures.find(({ name }) => name === 'guest').legacy
     const owner = fixtures.find(({ name }) => name === 'owner').legacy
     await scenario(browser, {}, withoutFunds)
+    await scenario(browser, { fallback: true }, slotsMotionPreference)
+    console.log(`Chrome ${browser.version()}: Lucky 7 motion preferences passed (${offlineFile})`)
     await scenario(browser, { legacy: { ...guest, balance: 1510000, bet: 10 } }, buildAndReturn)
     await scenario(browser, { legacy: owner, fallback: true }, legacyOwner)
     console.log(`Chrome ${browser.version()}: all three M1 offline cases passed (${offlineFile})`)

@@ -808,8 +808,9 @@
     var renderer;
     var flashUntil = 0;
     var winFlash = false;
+    var reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 
-    function drawReel(ctx, reel, x, y, w, h, now) {
+    function drawReel(ctx, reel, x, y, w, h, now, reduce) {
       var frameGradient = ctx.createLinearGradient(x, y, x, y + h);
       frameGradient.addColorStop(0, '#f0c65f');
       frameGradient.addColorStop(0.45, '#71401d');
@@ -833,8 +834,9 @@
       var stripLength = reel.strip.length;
       var symbolHeight = h / 2.62;
       var centerY = y + h / 2;
-      var centerIndex = Math.floor(reel.pos);
-      var fraction = reel.pos - centerIndex;
+      var position = reduce && running ? reel.startPos : reel.pos;
+      var centerIndex = Math.floor(position);
+      var fraction = position - centerIndex;
       var symbolSize = Math.min(symbolHeight * 0.86, w * 0.52);
 
       for (var row = -2; row <= 2; row += 1) {
@@ -842,14 +844,14 @@
         var yy = centerY + (row - fraction) * symbolHeight;
         if (yy < y - symbolHeight || yy > y + h + symbolHeight) continue;
         var scale = 1;
-        if (reel.done && now - reel.doneAt < 190) {
+        if (!reduce && reel.done && now - reel.doneAt < 190) {
           var bt = (now - reel.doneAt) / 190;
           scale = 1 + Math.sin(bt * Math.PI) * 0.1;
         }
         drawSymbol(ctx, reel.strip[index], x + w / 2, yy, symbolSize, scale);
       }
 
-      if (!reel.done) {
+      if (!reduce && !reel.done) {
         var blur = ctx.createLinearGradient(x, y, x, y + h);
         blur.addColorStop(0, 'rgba(255,255,255,0.34)');
         blur.addColorStop(0.5, 'rgba(255,255,255,0.03)');
@@ -887,6 +889,8 @@
       var w = renderer.size.w;
       var h = renderer.size.h;
       var now = performance.now();
+      var reduce = reducedMotion.matches;
+      var flashing = !reduce && winFlash && now < flashUntil;
       ctx.clearRect(0, 0, w, h);
 
       var glow = ctx.createRadialGradient(w / 2, h * 0.5, 10, w / 2, h * 0.5, w * 0.55);
@@ -912,7 +916,7 @@
       ctx.fillStyle = bodyGradient;
       ctx.fill();
       ctx.restore();
-      ctx.strokeStyle = winFlash && now < flashUntil ? '#baff39' : 'rgba(255,92,214,0.56)';
+      ctx.strokeStyle = flashing ? '#baff39' : 'rgba(255,92,214,0.56)';
       ctx.lineWidth = Math.max(1.5, h * 0.008);
       roundedRect(ctx, bodyX + 1, bodyY + 1, bodyW - 2, bodyH - 2, Math.min(25, h * 0.085));
       ctx.stroke();
@@ -921,7 +925,7 @@
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.font = '900 ' + Math.max(22, h * 0.13) + 'px Barlow, Arial, sans-serif';
-      ctx.shadowColor = winFlash && now < flashUntil ? '#baff39' : '#ff5cd6';
+      ctx.shadowColor = flashing ? '#baff39' : '#ff5cd6';
       ctx.shadowBlur = 16;
       ctx.lineWidth = Math.max(2, h * 0.012);
       ctx.strokeStyle = '#341044';
@@ -940,12 +944,12 @@
       var reelH = h * 0.59;
       var reelW = (w - margin * 2 - gap * 2) / 3;
       for (var i = 0; i < 3; i += 1) {
-        drawReel(ctx, reels[i], margin + i * (reelW + gap), reelY, reelW, reelH, now);
+        drawReel(ctx, reels[i], margin + i * (reelW + gap), reelY, reelW, reelH, now, reduce);
       }
 
       var payY = reelY + reelH / 2;
       ctx.save();
-      ctx.strokeStyle = winFlash && now < flashUntil ? '#baff39' : 'rgba(186,255,57,0.62)';
+      ctx.strokeStyle = flashing ? '#baff39' : 'rgba(186,255,57,0.62)';
       ctx.lineWidth = Math.max(1.5, h * 0.007);
       ctx.shadowColor = '#baff39';
       ctx.shadowBlur = 8;
@@ -973,7 +977,7 @@
       for (var bulb = 0; bulb < 9; bulb += 1) {
         var bx = bodyX + bodyW * (0.13 + bulb * 0.0925);
         var by = bodyY + bodyH * 0.925;
-        var on = (bulb + Math.floor(now / 280)) % 2 === 0;
+        var on = (bulb + (reduce ? 0 : Math.floor(now / 280))) % 2 === 0;
         ctx.fillStyle = on ? '#baff39' : '#ff5cd6';
         ctx.shadowColor = ctx.fillStyle;
         ctx.shadowBlur = on ? 8 : 4;
@@ -983,7 +987,7 @@
         ctx.shadowBlur = 0;
       }
 
-      if (winFlash && now < flashUntil) {
+      if (flashing) {
         renderer.renderSoon = true;
       }
     }
@@ -1066,7 +1070,7 @@
       button.disabled = true;
       button.textContent = 'Läuft …';
       status.classList.remove('spin-status-win');
-      status.textContent = 'Walzen laufen …';
+      status.textContent = reducedMotion.matches ? 'Runde läuft …' : 'Walzen laufen …';
 
       var startTime = 0;
       reels.forEach(function (reel, index) {
