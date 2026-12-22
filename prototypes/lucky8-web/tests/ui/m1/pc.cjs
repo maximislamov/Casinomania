@@ -62,6 +62,51 @@ async function scenario(browser, { legacy, fallback = false } = {}, run) {
   }
 }
 
+async function animatedKeyboard(page) {
+  const stations = [
+    ['slots', '.spin-slot-button'],
+    ['dice', '.bounce-roll-button'],
+    ['plinko', '.bounce-play-button'],
+    ['roulette', '.spin-spin-button'],
+  ]
+  const target = (id) => page.locator(`.world-fallback [data-world-target="${id}"]`)
+  await target('entrance').press('Enter')
+  for (const [id, selector] of stations) {
+    await area(page, 'casino', 'text').waitFor()
+    await target(id).press('Enter')
+    const button = page.locator(selector)
+    const playing = page.locator('.stake.playing')
+    const rules = page.locator('#rules')
+    const before = await saved(page)
+    await button.focus()
+    await page.keyboard.down('Enter')
+    try {
+      await playing.waitFor()
+      await playing.waitFor({ state: 'detached', timeout: 15000 })
+      assert.equal(await button.evaluate((node) => node === document.activeElement), true, `${id} restores play-button focus`)
+      const raw = await page.evaluate(() => localStorage.getItem('lucky8.v2'))
+      await page.keyboard.down('Enter')
+      await page.keyboard.down('Enter')
+      assert.equal(await page.evaluate(() => localStorage.getItem('lucky8.v2')), raw, `${id} does not rebook on held Enter`)
+    } finally {
+      await page.keyboard.up('Enter')
+    }
+    const settled = await saved(page)
+    assert.equal(settled.history.length, before.history.length + 1)
+    assert.equal(settled.history[0].id, id)
+    await page.keyboard.press('Enter')
+    await playing.waitFor()
+    await rules.focus()
+    await playing.waitFor({ state: 'detached', timeout: 15000 })
+    assert.equal(await rules.evaluate((node) => node === document.activeElement), true, `${id} does not steal focus`)
+    const next = await saved(page)
+    assert.equal(next.history.length, settled.history.length + 1)
+    assert.equal(next.history[0].id, id)
+    assert.deepEqual([next.duelBalance, next.guestBalance], [before.duelBalance, before.guestBalance])
+    await page.locator('.table-heading [data-page="world"]').press('Enter')
+  }
+}
+
 async function withoutFunds(page) {
   await walk(page, ['s'], 'Bauangebot ansehen')
   await page.keyboard.press('e')
@@ -140,6 +185,8 @@ async function legacyOwner(page) {
 async function main() {
   const browser = await chromium.launch({ channel: 'chrome', chromiumSandbox: true })
   try {
+    await scenario(browser, { fallback: true }, animatedKeyboard)
+    console.log(`Chrome ${browser.version()}: animated keyboard checks passed at four tables (${offlineFile})`)
     const guest = fixtures.find(({ name }) => name === 'guest').legacy
     const owner = fixtures.find(({ name }) => name === 'owner').legacy
     await scenario(browser, {}, withoutFunds)

@@ -307,6 +307,13 @@ function showGame(id) {
   const stake = $('.stake')
   const result = $('.result')
   const retry = $('#retry-settlement')
+  const board = $('#board')
+  const animated = ['slots', 'dice', 'plinko', 'roulette'].includes(id)
+  if (animated) {
+    board.addEventListener('keydown', (event) => {
+      if (event.key === 'Enter' && event.repeat && event.target instanceof HTMLButtonElement) event.preventDefault()
+    })
+  }
   const session = { id, wager: 0, multiplayer: catalog[id].type === 'Multiplayer' }
   activeGame = session
   const walletKey = session.multiplayer ? 'duelBalance' : 'balance'
@@ -354,6 +361,11 @@ function showGame(id) {
     session.wager = 0
     retry.hidden = true
     lock(false)
+    // Reclaim focus only when disabling the round button displaced it to the page.
+    if (session.roundButton?.isConnected && document.activeElement === document.body) {
+      session.roundButton.focus({ preventScroll: true })
+    }
+    session.roundButton = null
     if (!history) {
       result.textContent = message
       return
@@ -426,6 +438,8 @@ function showGame(id) {
         next.guestBalance -= wager * 100
       }
       if (!save(next)) return 0
+      const focused = document.activeElement
+      if (animated && focused instanceof HTMLButtonElement && board.contains(focused)) session.roundButton = focused
       session.wager = wager
       session.localDuel = localDuel
       if (guestToppedUp) toast('Spieler 2 erhält 10.000 Chips', 'won')
@@ -451,7 +465,7 @@ function showGame(id) {
     },
   }
   session.abandon = session.multiplayer ? api.refund : () => api.finish(0, 'Abgebrochen')
-  session.cleanup = game.mount($('#board'), api)
+  session.cleanup = game.mount(board, api)
 }
 
 function dispatch(command) {
