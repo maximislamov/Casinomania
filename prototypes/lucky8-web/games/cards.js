@@ -192,6 +192,9 @@
       table.appendChild(playerZone);
 
       var actions = el('div', 'cards-actions');
+      actions.tabIndex = -1;
+      actions.setAttribute('role', 'group');
+      actions.setAttribute('aria-label', 'Blackjack-Aktionen');
       var startBtn = el('button', 'primary', 'Runde starten');
       var hitBtn = el('button', 'secondary', 'Ziehen');
       var standBtn = el('button', 'secondary', 'Halten');
@@ -249,9 +252,15 @@
       }
 
       function updateButtons() {
+        var focused = document.activeElement;
         setButtonState(startBtn, state.phase === 'idle' || state.phase === 'done', state.phase === 'idle' && !state.busy);
         setButtonState(hitBtn, state.phase !== 'idle' && state.phase !== 'done', state.phase === 'player' && !state.busy);
         setButtonState(standBtn, state.phase !== 'idle' && state.phase !== 'done', state.phase === 'player' && !state.busy);
+        if (focused === actions || (actions.contains(focused) && focused.disabled)) {
+          // Keep focus nearby during dealing, but never pull it back from another control.
+          var target = !startBtn.disabled ? startBtn : (!hitBtn.disabled ? hitBtn : actions);
+          if (target !== document.activeElement) target.focus({ preventScroll: true });
+        }
       }
 
       function render() {
@@ -429,6 +438,9 @@
         }
       }
 
+      actions.addEventListener('keydown', function (event) {
+        if (event.key === 'Enter' && event.repeat) event.preventDefault();
+      });
       startBtn.addEventListener('click', startRound);
       hitBtn.addEventListener('click', hit);
       standBtn.addEventListener('click', stand);
