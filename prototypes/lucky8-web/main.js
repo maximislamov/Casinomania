@@ -189,19 +189,15 @@ function showSlide(index) {
   const hero = $('.hero')
   hero.style.setProperty('--hero', color)
   hero.style.setProperty('--glow', glow)
-  hero.innerHTML = `
-    <img class="hero-art" alt="" src="${art('hero-' + id)}">
-    <div class="hero-copy">
-      <div class="eyebrow">${icon('flame')} Im Spotlight</div>
-      <h1>${catalog[id].name}</h1>
-      <p>${text}</p>
-      <button class="primary" data-page="${id}">${icon('play')}Jetzt spielen</button>
-    </div>
-    <div class="dots">${featured.map(([key], i) => `<button aria-label="${catalog[key].name} anzeigen" data-slide="${i}" class="${i === slide ? 'selected' : ''}"></button>`).join('')}</div>
-    <div class="arrows">
-      <button class="circle" aria-label="Vorheriges Spiel" data-slide="${slide - 1}">${icon('chevron-left')}</button>
-      <button class="circle" aria-label="Nächstes Spiel" data-slide="${slide + 1}">${icon('chevron-right')}</button>
-    </div>`
+  hero.querySelector('.hero-art').outerHTML = `<img class="hero-art" alt="" src="${art('hero-' + id)}">`
+  hero.querySelector('h1').textContent = catalog[id].name
+  hero.querySelector('p').textContent = text
+  hero.querySelector('.primary').dataset.page = id
+  for (const dot of hero.querySelectorAll('[data-slide]')) {
+    const current = Number(dot.dataset.slide) === slide
+    dot.classList.toggle('selected', current)
+    dot.setAttribute('aria-current', current)
+  }
 }
 
 function empty(symbol, text) {
@@ -213,20 +209,23 @@ function renderGrid() {
   const ids = Object.keys(catalog).filter((id) =>
     saved ? state.favorites.includes(id) : category === 'Alle' || catalog[id].type === category,
   )
-  $('#listing').innerHTML = `
-    <div class="section-head">
-      <h2>${icon(saved ? 'heart' : 'gamepad-2')}${saved ? 'Favoriten' : 'Casino-Spiele'}</h2>
-      ${
-        saved
-          ? ''
-          : `<div class="filters">${Object.entries(filters)
-              .map(
-                ([type, symbol]) =>
-                  `<button class="${category === type ? 'selected' : ''}" aria-pressed="${category === type}" data-filter="${type}">${icon(symbol)}${type}</button>`,
-              )
-              .join('')}</div>`
-      }
-    </div>
+  const listing = $('#listing')
+  if (!$('#listing-results')) {
+    listing.innerHTML = `
+      <div class="section-head">
+        <h2>${icon(saved ? 'heart' : 'gamepad-2')}${saved ? 'Favoriten' : 'Casino-Spiele'}</h2>
+        ${saved ? '' : `<div class="filters">${Object.entries(filters)
+          .map(([type, symbol]) => `<button data-filter="${type}">${icon(symbol)}${type}</button>`)
+          .join('')}</div>`}
+      </div>
+      <div id="listing-results"></div>`
+  }
+  for (const button of listing.querySelectorAll('[data-filter]')) {
+    const current = button.dataset.filter === category
+    button.classList.toggle('selected', current)
+    button.setAttribute('aria-pressed', current)
+  }
+  $('#listing-results').innerHTML = `
     ${
       ids.length
         ? `<div class="catalog">${ids
@@ -246,8 +245,22 @@ function renderGrid() {
 }
 
 function showLobby() {
-  main.innerHTML =
-    '<section class="hero" aria-label="Empfohlene Spiele"></section><section id="listing"></section>'
+  main.innerHTML = `
+    <section class="hero" aria-label="Empfohlene Spiele">
+      <img class="hero-art" alt="">
+      <div class="hero-copy">
+        <div class="eyebrow">${icon('flame')} Im Spotlight</div>
+        <h1 aria-live="polite"></h1>
+        <p></p>
+        <button class="primary">${icon('play')}Jetzt spielen</button>
+      </div>
+      <div class="dots">${featured.map(([key], i) => `<button aria-label="${catalog[key].name} anzeigen" data-slide="${i}"></button>`).join('')}</div>
+      <div class="arrows">
+        <button class="circle" aria-label="Vorheriges Spiel" data-step="-1">${icon('chevron-left')}</button>
+        <button class="circle" aria-label="Nächstes Spiel" data-step="1">${icon('chevron-right')}</button>
+      </div>
+    </section>
+    <section id="listing"></section>`
   showSlide(slide)
   let start
   $('.hero').ontouchstart = (e) => (start = e.touches[0].clientX)
@@ -560,6 +573,12 @@ function navigate(next) {
   openPage(next)
 }
 
+main.addEventListener('keydown', (event) => {
+  if (event.key === 'Enter' && event.repeat && event.target.matches('button[data-step], button[data-slide], button[data-filter]')) {
+    event.preventDefault()
+  }
+})
+
 document.addEventListener('click', (e) => {
   const button = e.target.closest('button')
   if (!button) return
@@ -568,9 +587,11 @@ document.addEventListener('click', (e) => {
     if (page === 'lobby' && data.page === 'lobby') category = 'Alle'
     navigate(data.page)
   } else if (data.filter) {
+    if (category === data.filter) return
     category = data.filter
     renderGrid()
   } else if (data.slide !== undefined) showSlide(Number(data.slide))
+  else if (data.step) showSlide(slide + Number(data.step))
   else if (data.heart) {
     const id = data.heart
     if (state.favorites.includes(id)) state.favorites = state.favorites.filter((item) => item !== id)
