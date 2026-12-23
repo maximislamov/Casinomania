@@ -554,11 +554,21 @@ function navigate(next) {
         if (!activeGame.wager) openPage(next)
       },
     )
-    $('#stay').onclick = () => modal.close()
+    const stay = $('#stay')
+    stay.onclick = () => modal.close()
+    stay.focus()
     return
   }
   openPage(next)
 }
+
+document.addEventListener('keydown', (event) => {
+  if (event.key !== 'Enter' || !event.repeat || !activeGame) return
+  const button = event.target.closest('button')
+  if (button?.dataset.page || (button && modal.open && $('#stay') && modal.contains(button))) {
+    event.preventDefault()
+  }
+})
 
 document.addEventListener('click', (e) => {
   const button = e.target.closest('button')
