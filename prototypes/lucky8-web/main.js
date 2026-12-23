@@ -267,7 +267,8 @@ function showHistory() {
         hour: '2-digit',
         minute: '2-digit',
       })
-      return `<button class="row" data-page="${id}">
+      const key = encodeURIComponent(JSON.stringify([id, time, stake, net]))
+      return `<button class="row" data-page="${id}" data-history-key="${key}">
       <img src="${art(id)}" alt="">
       <span><b>${catalog[id].name}</b><small>${date}</small></span>
       <span>Einsatz <b>${fmt(stake)}</b></span>
@@ -277,6 +278,29 @@ function showHistory() {
     .join('')
   main.innerHTML = `<div class="section-head"><h2>${icon('history')}Verlauf</h2></div>
     ${content || empty('history', 'Deine letzten 50 Runden erscheinen hier.')}`
+}
+
+function refreshHistory(previous) {
+  if (JSON.stringify(previous) === JSON.stringify(state.history)) return
+
+  const focused = document.activeElement
+  const previousRows = [...main.querySelectorAll('[data-history-key]')]
+  const index = previousRows.indexOf(focused)
+  const emptyActionFocused = focused === main.querySelector('.empty button')
+  showHistory()
+  if (index === -1 && !emptyActionFocused) return
+
+  const rows = [...main.querySelectorAll('[data-history-key]')]
+  if (emptyActionFocused) {
+    rows[0]?.focus()
+    return
+  }
+  const key = focused.dataset.historyKey
+  // Count identical entries from the end so prepended rounds do not change their rank.
+  const rank = previousRows.slice(index).filter(row => row.dataset.historyKey === key).length
+  const matches = rows.filter(row => row.dataset.historyKey === key)
+  const next = matches.at(-rank) || matches[0] || rows[Math.min(index, rows.length - 1)] || main.querySelector('.empty button')
+  next?.focus()
 }
 
 function showGame(id) {
@@ -609,12 +633,13 @@ $('#profile').onclick = () =>
 window.addEventListener('storage', (event) => {
   if (event.key !== saveDomain.V2_KEY) return
   const bet = state.bet
+  const history = state.history
   loadState()
   if (activeGame) state.bet = bet
   displayBalance()
   syncSound()
   if (page === 'world') worldView?.refresh()
-  else if (page === 'history') showHistory()
+  else if (page === 'history') refreshHistory(history)
   else if (page === 'favorites' || page === 'lobby') renderGrid()
   else $('.actions .heart').setAttribute('aria-pressed', state.favorites.includes(page))
 })
