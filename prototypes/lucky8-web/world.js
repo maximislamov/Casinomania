@@ -1476,6 +1476,9 @@
           })
         })
         buttonsRow.append(confirm)
+        const hint = element('p', 'world-panel-hint')
+        hint.setAttribute('role', 'status')
+        panelContent.append(hint)
         updatePanel = () => {
           balanceLine()
           const taken = !!snapshot.tycoon.slots[index]
@@ -1485,8 +1488,15 @@
             button.setAttribute('aria-pressed', String(current.machine === id))
             detail.textContent = gated ? `Ab ${MILESTONES[machine.minLevel].name} · ${playersChips(machine.price)}` : playersChips(machine.price)
           }
-          const machine = current.machine && tycoon.MACHINES[current.machine]
-          confirm.disabled = taken || !machine || machine.minLevel > rank.level
+          const selection = choices.find(({ id }) => id === current.machine)
+          const machine = selection?.machine
+          const available = !!machine && !taken && machine.minLevel <= rank.level
+          const shortfall = available ? Math.max(0, machine.price - snapshot.balance) : 0
+          const restore = document.activeElement === confirm
+          confirm.disabled = !available || shortfall > 0
+          if (restore && confirm.disabled) (available ? selection.button : close).focus({ preventScroll: true })
+          const message = shortfall > 0 ? `Dir fehlen ${playersChips(shortfall)} für diesen Automaten.` : ''
+          if (hint.textContent !== message) hint.textContent = message
           confirm.textContent = taken ? 'Stellplatz belegt' : machine
             ? `${catalog.get(current.machine)?.name || machine.name} bauen · ${playersChips(machine.price)}`
             : 'Automat auswählen'
