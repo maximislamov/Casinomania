@@ -545,7 +545,7 @@
   color: var(--world-text);
 }
 
-#lucky-world .world-panel-hint {
+#lucky-world .world-panel-hint:not(:empty) {
   margin-top: 9px;
 }
 
