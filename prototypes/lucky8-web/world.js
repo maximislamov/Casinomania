@@ -972,6 +972,12 @@
       const enabled = snapshot.balance >= tycoon.COST
       return { price: tycoon.COST, enabled, reason: enabled ? null : 'INSUFFICIENT_FUNDS' }
     }
+    const buildHint = (offer) => {
+      if (offer?.reason === 'INSUFFICIENT_FUNDS' && Number.isFinite(offer.price) && offer.price > snapshot.balance) {
+        return `Dir fehlen ${playersChips(offer.price - snapshot.balance)} für den Bau. Spiele in der Lucky8-Halle, um mehr zu verdienen.`
+      }
+      return BUILD_MESSAGES[offer?.reason] || 'Kein Bauangebot verfügbar.'
+    }
     let position = { ...locationInWorld }
     if (position.area === 'owner' && !ownsParcel()) position = { ...PARCEL_RETURN }
 
@@ -1285,7 +1291,7 @@
         meter.max = price || 1
         meter.value = Math.min(balance, price ?? 0)
         meterDetail.textContent = offer?.enabled ? 'Bau möglich · Geh zu Grundstück 08.'
-          : BUILD_MESSAGES[offer?.reason] || 'Kein Bauangebot verfügbar.'
+          : buildHint(offer)
       } else {
         meter.hidden = false
         const next = MILESTONES[rank.level + 1]
@@ -1379,6 +1385,7 @@
         copy.textContent = 'Errichte dein erstes Casino gegenüber von Lucky8. Zum Start steht ein Lucky-7-Automat bereit.'
         const buy = actionButton('', buildCasino)
         const hint = element('p', 'world-panel-hint')
+        hint.setAttribute('role', 'status')
         buttonsRow.append(buy)
         panelContent.append(hint)
         updatePanel = () => {
@@ -1388,9 +1395,10 @@
           buy.disabled = !owned && !offer?.enabled
           buy.textContent = owned ? 'Privatcasino betreten'
             : offer?.price != null ? `Club 08 bauen · ${playersChips(offer.price)}` : 'Club 08 bauen'
-          hint.textContent = owned ? 'Du besitzt Club 08 bereits.'
+          const message = owned ? 'Du besitzt Club 08 bereits.'
             : offer?.enabled ? 'Die Baukosten werden einmalig vom Spielchip-Guthaben abgezogen.'
-              : BUILD_MESSAGES[offer?.reason] || 'Kein Bauangebot verfügbar.'
+              : buildHint(offer)
+          if (hint.textContent !== message) hint.textContent = message
         }
       } else if (current.type === 'office') {
         panelKicker.textContent = 'CLUB 08 / VERWALTUNG'
