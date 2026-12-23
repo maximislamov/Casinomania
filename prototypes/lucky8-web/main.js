@@ -465,6 +465,7 @@ function dispatch(command) {
 
 function showWorld() {
   worldView = window.Lucky8World.mount(main, {
+    allowTextNavigation: true,
     games: Object.entries(catalog).map(([id, game]) => ({ id, name: game.name, type: game.type })),
     tycoon,
     read: () => ({ balance: state.balance, tycoon: state.tycoon }),

@@ -50,6 +50,9 @@
   color: var(--world-muted);
   font-size: 0.91rem;
 }
+#lucky-world .world-view-mode {
+  margin-top: 8px;
+}
 
 #lucky-world .world-wallet {
   display: flex;
