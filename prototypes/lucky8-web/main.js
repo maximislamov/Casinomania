@@ -560,6 +560,14 @@ function navigate(next) {
   openPage(next)
 }
 
+main.addEventListener('keydown', (event) => {
+  if (event.key !== 'Enter' || !event.repeat) return
+  if (event.target.matches('button[data-heart]') ||
+      (page === 'favorites' && event.target.matches('#listing .empty button[data-page="lobby"]'))) {
+    event.preventDefault()
+  }
+})
+
 document.addEventListener('click', (e) => {
   const button = e.target.closest('button')
   if (!button) return
@@ -577,8 +585,16 @@ document.addEventListener('click', (e) => {
     else state.favorites.push(id)
     save()
     sound('pop')
-    if (page === 'favorites') renderGrid()
-    else button.setAttribute('aria-pressed', state.favorites.includes(id))
+    if (page === 'favorites') {
+      const restore = document.activeElement === button
+      const position = restore ? [...document.querySelectorAll('#listing [data-heart]')].indexOf(button) : -1
+      renderGrid()
+      if (position !== -1) {
+        const remaining = document.querySelectorAll('#listing [data-heart]')
+        const next = remaining[position] || remaining[position - 1] || $('#listing .empty button')
+        next?.focus()
+      }
+    } else button.setAttribute('aria-pressed', state.favorites.includes(id))
   }
 })
 $('#wallet').onclick = wallet
