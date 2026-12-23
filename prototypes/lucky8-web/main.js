@@ -584,7 +584,13 @@ document.addEventListener('click', (e) => {
 $('#wallet').onclick = wallet
 $('#balance').onanimationend = () => $('#balance').classList.remove('collect')
 $('#close').onclick = () => modal.close()
+document.addEventListener('keydown', (event) => {
+  if (event.key === 'Enter' && event.repeat && event.target.matches('#modal button, #rules, #profile, #wallet')) {
+    event.preventDefault()
+  }
+})
 modal.addEventListener('click', (e) => {
+  if (e.target !== modal || e.detail === 0) return
   const rect = modal.getBoundingClientRect()
   if (e.clientX < rect.left || e.clientX > rect.right || e.clientY < rect.top || e.clientY > rect.bottom)
     modal.close()
