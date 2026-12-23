@@ -298,7 +298,7 @@ function showGame(id) {
           <button class="circle" data-factor="2" aria-label="Einsatz verdoppeln">${icon('plus')}</button>
         </div>
         <div class="quick">${[10, 50, 100, 500].map((value) => `<button data-value="${value}">${value}</button>`).join('')}</div>
-        <div class="result" role="status">Bereit zum Spielen</div>
+        <div class="result" role="status" tabindex="-1">Bereit zum Spielen</div>
         <div id="retry-settlement" hidden><button type="button" class="secondary">Abrechnung erneut speichern</button></div>
       </aside>
       <section id="board" aria-label="${catalog[id].name}"></section>
@@ -307,6 +307,8 @@ function showGame(id) {
   const stake = $('.stake')
   const result = $('.result')
   const retry = $('#retry-settlement')
+  const retryButton = retry.querySelector('button')
+  const board = $('#board')
   const session = { id, wager: 0, multiplayer: catalog[id].type === 'Multiplayer' }
   activeGame = session
   const walletKey = session.multiplayer ? 'duelBalance' : 'balance'
@@ -347,11 +349,16 @@ function showGame(id) {
       result.removeAttribute('title')
       result.textContent = 'Abrechnung nicht gespeichert. Bitte erneut versuchen.'
       retry.hidden = false
+      const focused = document.activeElement
+      if (!session.multiplayer && !modal.open && (focused === document.body || board.contains(focused))) {
+        retryButton.focus()
+      }
       return
     }
 
     session.settlement = null
     session.wager = 0
+    const retryHadFocus = !session.multiplayer && document.activeElement === retryButton
     retry.hidden = true
     lock(false)
     if (!history) {
@@ -365,9 +372,13 @@ function showGame(id) {
     result.title = result.textContent
     sound(history.net > 0 ? 'win' : history.net < 0 ? 'lost' : 'pop')
     toast(amount, tone)
+    if (retryHadFocus) result.focus()
   }
 
-  retry.querySelector('button').onclick = settle
+  retryButton.onclick = settle
+  retryButton.onkeydown = (event) => {
+    if (!session.multiplayer && event.key === 'Enter' && event.repeat) event.preventDefault()
+  }
   setBet(state.bet)
   input.onfocus = () => input.select()
   input.onchange = () => setBet(input.value)
@@ -451,7 +462,7 @@ function showGame(id) {
     },
   }
   session.abandon = session.multiplayer ? api.refund : () => api.finish(0, 'Abgebrochen')
-  session.cleanup = game.mount($('#board'), api)
+  session.cleanup = game.mount(board, api)
 }
 
 function dispatch(command) {
