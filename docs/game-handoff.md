@@ -6,6 +6,9 @@ Der Spieler laeuft mit einer sichtbaren Figur von der Mitternachtsmeile in die
 oeffentliche Lucky8-Spielhalle. Die Welt ist echtes 3D; die Minispiele behalten
 ihre vorhandene Ansicht. WASD oder Pfeiltasten bewegen die Figur, E interagiert.
 Es gibt Touch-Steuerung und eine direkte Textnavigation, falls WebGL ausfaellt.
+In der Browser-Referenz laesst sich die Textnavigation auch freiwillig
+waehlen. Die Auswahl bleibt beim Wechsel zwischen Stadt und Tisch
+erhalten, wird aber nicht in den Spielstand geschrieben.
 
 - Start: 10.000 Spielchips. Die Lizenz fuer Objekt 08 kostet einmalig 15.000
   Chips und stellt den ersten Lucky-7-Automaten im Club 08 auf.

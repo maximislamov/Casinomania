@@ -44,6 +44,7 @@
   const clamp = (n, lo, hi) => Math.max(lo, Math.min(hi, n))
   const number = new Intl.NumberFormat('de-DE')
   let locationInWorld = { area: 'street', x: 0, z: 7, facing: 0 }
+  let preferTextNavigation = false
 
   // Art direction is shared between the strip, the public floor and the private floor.
   const INK = 0x132126
@@ -985,6 +986,13 @@
     title.id = 'lucky-world-title'
     const guide = element('p', 'world-guide')
     headingText.append(kicker, title, guide)
+    const modeButton = options.allowTextNavigation
+      ? actionButton('', toggleView, false)
+      : null
+    if (modeButton) {
+      modeButton.classList.add('world-view-mode')
+      headingText.append(modeButton)
+    }
     const wallet = element('div', 'world-wallet')
     const chip = element('span', 'world-chip', '8')
     chip.setAttribute('aria-hidden', 'true')
@@ -1063,6 +1071,7 @@
     const fallbackTitle = element('h2', '', 'Die Meile zu Fuß – ohne 3D')
     fallbackTitle.tabIndex = -1
     const fallbackText = element('p', '', 'Die 3D-Ansicht ist nicht verfügbar. Öffne Türen, Spiele und Stellplätze direkt in dieser Liste.')
+    const unavailableText = fallbackText.textContent
     const fallbackList = element('ul', 'world-fallback-list')
     fallback.append(fallbackTitle, fallbackText, fallbackList)
 
@@ -1100,7 +1109,8 @@
       teardown.push(() => target.removeEventListener(name, fn))
     }
     let disposed = false
-    let view = createView(stage, games)
+    const prefersText = () => options.allowTextNavigation && preferTextNavigation
+    let view = prefersText() ? null : createView(stage, games)
     let removalFromView
     let resizeObserver
     let animation = 0
@@ -1307,7 +1317,9 @@
     function stopView() {
       if (animation) window.cancelAnimationFrame(animation)
       animation = 0
+      lastFrame = 0
       resizeObserver?.disconnect()
+      resizeObserver = undefined
       removalFromView?.()
       removalFromView = undefined
       const oldView = view
@@ -1324,8 +1336,28 @@
       command.hidden = true
       fallback.hidden = false
       section.dataset.renderer = 'text'
+      fallbackText.textContent = prefersText()
+        ? 'Öffne Türen, Spiele und Stellplätze direkt in dieser Liste.'
+        : unavailableText
+      if (modeButton) modeButton.textContent = '3D-Ansicht öffnen'
       buildFallback()
       if (needsFocus) fallbackTitle.focus({ preventScroll: true })
+    }
+
+    function toggleView() {
+      if (view) {
+        preferTextNavigation = true
+        showFallback()
+        fallbackTitle.focus({ preventScroll: true })
+        return
+      }
+      preferTextNavigation = false
+      stage.hidden = false
+      command.hidden = false
+      fallback.hidden = true
+      view = createView(stage, games)
+      setArea(true)
+      startView()
     }
 
     function setArea(focus = false) {
@@ -1706,20 +1738,27 @@
     on(document, 'visibilitychange', clearInput)
     on(document, 'focusin', () => { if (!inputAllowed()) clearInput() })
 
-    setArea()
-    if (view) {
+    function startView() {
+      if (!view) return
       section.dataset.renderer = 'webgl'
+      if (modeButton) modeButton.textContent = 'Textnavigation öffnen'
       const contextLost = () => showFallback()
       const canvas = view.canvas
       canvas.addEventListener('webglcontextlost', contextLost)
-      removalFromView = () => canvas.removeEventListener('webglcontextlost', contextLost)
       const resize = () => { if (view && !disposed) view.resize(position) }
+      removalFromView = () => {
+        canvas.removeEventListener('webglcontextlost', contextLost)
+        window.removeEventListener('resize', resize)
+      }
       if (window.ResizeObserver) {
         resizeObserver = new window.ResizeObserver(resize)
         resizeObserver.observe(stage)
-      } else on(window, 'resize', resize)
+      } else window.addEventListener('resize', resize)
       animation = window.requestAnimationFrame(animate)
     }
+
+    setArea()
+    startView()
     if (focusOnEntry) (view ? stage : fallbackTitle).focus({ preventScroll: true })
 
     return { refresh, dispose() {
