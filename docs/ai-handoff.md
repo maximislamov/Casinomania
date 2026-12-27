@@ -55,7 +55,11 @@ Arbeitsregeln siehe [AGENTS.md](../AGENTS.md).
   und Fokus bleiben erhalten und der Save bleibt unveraendert. Gehaltenes
   Enter wiederholt nicht; ein frischer Tastendruck installiert einmal. Der
   Browser-Pruefbranch enthaelt diese Zusatzprobe und die Chrome-Neustartprobe.
-- Zur Uebergabe neu gebaut: HTML bytegleich mit der zuletzt lokal getesteten
+- Der Browser-Pruefbranch enthaelt seit `b772d4c` auch [#121](https://github.com/maximislamov/Casinomania/pull/121)
+  und die an #118 angepasste M1-Pruefung (`tests/ui/m1/pc.cjs`). Diese
+  Erwartung war im ersten Snapshot `e6b7573` veraltet und schlug dort fehl;
+  jetzt sind alle fuenf M1-Faelle gruen.
+- Zur ersten Uebergabe (`e6b7573`) neu gebaut: HTML bytegleich mit der zuletzt lokal getesteten
   Einzeldatei. 13 von 13 Modelltests und alle fuenf unten aufgefuehrten
   Browser-Faelle bestanden.
 - [#110](https://github.com/maximislamov/Casinomania/pull/110) deckt den
@@ -98,7 +102,7 @@ git fetch origin
 git switch --detach origin/devin/casino-mania-handoff-browser
 python3 prototypes/lucky8-web/build.py
 node --test prototypes/lucky8-web/tests/tycoon.test.cjs
-node --test --test-concurrency=1 prototypes/lucky8-web/tests/{club-build-shortfall,club-machine-shortfall,club-machine-save-retry,fresh-club,fresh-club-restart}.browser.cjs
+node --test --test-concurrency=1 prototypes/lucky8-web/tests/{club-build-shortfall,club-hire-shortfall,club-machine-shortfall,club-machine-save-retry,fresh-club,fresh-club-restart}.browser.cjs
 ```
 
 Das Beispiel nutzt Bash; unter Windows kann Python `python` heissen.
@@ -116,13 +120,11 @@ Chatverlaeufe, Arbeitskopien und generierte Pakete sind nicht Teil der Uebergabe
 1. [CM-O93](https://github.com/maximislamov/Casinomania/pull/119#issuecomment-7992487852)
    ist abgeschlossen; #119 und #118 bleiben Entwuerfe. Vor Integration die
    Freigabe einholen und dann die zusammenwirkenden Pfade erneut pruefen.
-2. Naechster unabhaengiger Browser-Kandidat, **noch nicht umgesetzt**:
-   Personalangebot in Club 08. `world.js` sperrt die Bestaetigung bei vollem
-   Team, aber nicht bei zu wenig Spielchips; `tycoon.transact` weist den Kauf
-   erst nach dem Klick ab. Wie beim Automaten den exakten Restbetrag anzeigen.
-   Beim neuen Test Guthabengrenze, steigenden Preis nach Einstellung in
-   zweitem Tab, Teamlimit, Tab-Fokus und einen Speicher-Retry abdecken.
-   Aenderung getrennt vom Snapshot auf aktueller Basis. Keine Regeln aendern.
+2. Das Personalangebot in Club 08 ist als [Entwurf #121](https://github.com/maximislamov/Casinomania/pull/121)
+   umgesetzt, getrennt gegen `main`. Exakter Restbetrag, gesperrte
+   Bestaetigung, Preis nach Einstellung in zweitem Tab, Teamlimit, Fokus und
+   Speicher-Retry sind getestet; der unabhaengige Gegencheck CM-O94 steht aus.
+   Gehaltenes Enter beim Einstellen schuetzt separat [#90](https://github.com/maximislamov/Casinomania/pull/90).
 3. [Tag und Nacht (#8)](https://github.com/maximislamov/Casinomania/issues/8)
    sind offen. Zeitpunkt/Zeitregeln, Schlafbedingung und Bettstandort nicht
    erfinden. Ueberfaelle bleiben ein spaeteres Produktziel, kein implementiertes
