@@ -990,6 +990,12 @@
       const enabled = snapshot.balance >= tycoon.COST
       return { price: tycoon.COST, enabled, reason: enabled ? null : 'INSUFFICIENT_FUNDS' }
     }
+    const buildHint = (offer) => {
+      if (offer?.reason === 'INSUFFICIENT_FUNDS' && Number.isFinite(offer.price) && offer.price > snapshot.balance) {
+        return `Dir fehlen ${playersChips(offer.price - snapshot.balance)} für den Bau. Spiele in der Lucky8-Halle, um mehr zu verdienen.`
+      }
+      return BUILD_MESSAGES[offer?.reason] || 'Kein Bauangebot verfügbar.'
+    }
     let position = { ...locationInWorld }
     const displacedOwner = () => position.area === 'owner' && (!canEnterClub() || position.venueId !== parcelVenueId())
     if (displacedOwner()) position = { ...PARCEL_RETURN }
@@ -1316,7 +1322,7 @@
         meter.max = price || 1
         meter.value = Math.min(balance, price ?? 0)
         meterDetail.textContent = offer?.enabled ? 'Bau möglich · Geh zu Grundstück 08.'
-          : BUILD_MESSAGES[offer?.reason] || 'Kein Bauangebot verfügbar.'
+          : buildHint(offer)
       } else {
         meter.hidden = false
         const next = MILESTONES[rank.level + 1]
@@ -1415,6 +1421,7 @@
         copy.textContent = 'Errichte dein erstes Casino gegenüber von Lucky8. Zum Start steht ein Lucky-7-Automat bereit.'
         const buy = actionButton('', buildCasino)
         const hint = element('p', 'world-panel-hint')
+        hint.setAttribute('role', 'status')
         buttonsRow.append(buy)
         panelContent.append(hint)
         updatePanel = () => {
@@ -1424,10 +1431,11 @@
           buy.disabled = !owned && !offer?.enabled
           buy.textContent = owned ? 'Privatcasino betreten'
             : offer?.price != null ? `Club 08 bauen · ${playersChips(offer.price)}` : 'Club 08 bauen'
-          hint.textContent = owned ? 'Du besitzt Club 08 bereits.'
+          const message = owned ? 'Du besitzt Club 08 bereits.'
             : parcelVenueId() !== null ? 'Dieses Grundstück ist bereits bebaut.'
             : offer?.enabled ? 'Die Baukosten werden einmalig vom Spielchip-Guthaben abgezogen.'
-              : BUILD_MESSAGES[offer?.reason] || 'Kein Bauangebot verfügbar.'
+              : buildHint(offer)
+          if (hint.textContent !== message) hint.textContent = message
         }
       } else if (current.type === 'office') {
         panelKicker.textContent = 'CLUB 08 / VERWALTUNG'
@@ -1447,7 +1455,7 @@
         const hire = actionButton('Mitarbeiter einstellen', () => {
           panelState = { type: 'hire' }
           renderPanel()
-          panelContent.querySelector('button').focus()
+          panelContent.querySelector('button:not(:disabled)').focus()
         }, false)
         buttonsRow.append(collect, hire)
         updatePanel = () => {
@@ -1475,10 +1483,20 @@
           panelContent.querySelector('button').focus()
         }, false)
         buttonsRow.append(hire, back)
+        const hint = element('p', 'world-panel-hint')
+        hint.setAttribute('role', 'status')
+        panelContent.append(hint)
         updatePanel = () => {
           balanceLine()
-          hire.disabled = snapshot.tycoon.staff >= tycoon.STAFF_LIMIT
-          hire.textContent = hire.disabled ? 'Team vollständig' : `Mitarbeiter einstellen · ${playersChips(tycoon.hireCost(snapshot.tycoon))}`
+          const full = snapshot.tycoon.staff >= tycoon.STAFF_LIMIT
+          const price = tycoon.hireCost(snapshot.tycoon)
+          const shortfall = full ? 0 : Math.max(0, price - snapshot.balance)
+          const restore = document.activeElement === hire
+          hire.disabled = full || shortfall > 0
+          if (restore && hire.disabled) back.focus({ preventScroll: true })
+          const message = shortfall > 0 ? `Dir fehlen ${playersChips(shortfall)} für diese Einstellung.` : ''
+          if (hint.textContent !== message) hint.textContent = message
+          hire.textContent = full ? 'Team vollständig' : `Mitarbeiter einstellen · ${playersChips(price)}`
         }
       } else {
         const { index } = current
@@ -1513,6 +1531,9 @@
           })
         })
         buttonsRow.append(confirm)
+        const hint = element('p', 'world-panel-hint')
+        hint.setAttribute('role', 'status')
+        panelContent.append(hint)
         updatePanel = () => {
           balanceLine()
           const taken = !!snapshot.tycoon.slots[index]
@@ -1522,8 +1543,15 @@
             button.setAttribute('aria-pressed', String(current.machine === id))
             detail.textContent = gated ? `Ab ${MILESTONES[machine.minLevel].name} · ${playersChips(machine.price)}` : playersChips(machine.price)
           }
-          const machine = current.machine && tycoon.MACHINES[current.machine]
-          confirm.disabled = taken || !machine || machine.minLevel > rank.level
+          const selection = choices.find(({ id }) => id === current.machine)
+          const machine = selection?.machine
+          const available = !!machine && !taken && machine.minLevel <= rank.level
+          const shortfall = available ? Math.max(0, machine.price - snapshot.balance) : 0
+          const restore = document.activeElement === confirm
+          confirm.disabled = !available || shortfall > 0
+          if (restore && confirm.disabled) (available ? selection.button : close).focus({ preventScroll: true })
+          const message = shortfall > 0 ? `Dir fehlen ${playersChips(shortfall)} für diesen Automaten.` : ''
+          if (hint.textContent !== message) hint.textContent = message
           confirm.textContent = taken ? 'Stellplatz belegt' : machine
             ? `${catalog.get(current.machine)?.name || machine.name} bauen · ${playersChips(machine.price)}`
             : 'Automat auswählen'

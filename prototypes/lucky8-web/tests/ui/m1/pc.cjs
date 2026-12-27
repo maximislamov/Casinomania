@@ -70,7 +70,7 @@ async function withoutFunds(page) {
   await walk(page, ['s'], 'Bauangebot ansehen')
   await page.keyboard.press('e')
   assert.equal(await buildButton(page).isDisabled(), true)
-  assert.match(await page.locator('.world-panel-hint').textContent(), /fehlen Spielchips/)
+  assert.match(await page.locator('.world-panel-hint').textContent(), /Dir fehlen 5\.000 Chips/)
 }
 
 async function blockedBuild(page) {

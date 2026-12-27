@@ -102,7 +102,7 @@ test('Casino Mania funds Club 08 by playing in Lucky8, then plays and persists a
     await walk(page, ['s'], 'Bauangebot ansehen')
     await page.keyboard.press('e')
     assert.equal(await buildButton(page).isDisabled(), true)
-    assert.match(await page.locator('.world-panel-hint').textContent(), /fehlen Spielchips/)
+    assert.match(await page.locator('.world-panel-hint').textContent(), /Dir fehlen 5\.000 Chips/)
 
     // A new player can fund the build at the public station without editing the save.
     await page.keyboard.press('Escape')
@@ -1330,6 +1330,132 @@ test('Casino Mania keeps the text target focused after buying Club 08 and a mach
   }
   assert.deepEqual(errors, [])
   assert.deepEqual(remote, [])
+})
+
+test('Casino Mania shows the missing play chips for Club 08 offers in Windows', async () => {
+  const profile = mkdtempSync(join(tmpdir(), 'casino-mania-shortfall-'))
+  const remote = []
+  const errors = []
+  const args = [`--user-data-dir=${profile}`, '--disable-gpu', '--disable-software-rasterizer']
+  const app = await _electron.launch({ executablePath: EXE, args })
+  const target = (page, id) => page.locator(`.world-fallback [data-world-target="${id}"]`)
+  const dialog = (page) => page.locator('.world-panel[open]')
+  const hint = (page) => dialog(page).locator('.world-panel-hint').textContent()
+  async function assertPanelFits(page, name) {
+    const layout = await dialog(page).evaluate((panel) => {
+      const rect = panel.getBoundingClientRect()
+      const left = rect.left + panel.clientLeft
+      const right = left + panel.clientWidth
+      const viewport = document.documentElement
+      const clipped = [...panel.querySelectorAll('button')].filter((button) => {
+        const bounds = button.getBoundingClientRect()
+        return bounds.left < left - 1 || bounds.right > right + 1
+          || button.scrollWidth > button.clientWidth + 1
+      }).map((button) => button.textContent)
+      return { viewport: viewport.clientWidth, document: viewport.scrollWidth,
+        panel: panel.clientWidth, panelScroll: panel.scrollWidth, left: rect.left, right: rect.right, clipped }
+    })
+    assert.ok(layout.left >= 0 && layout.right <= layout.viewport
+      && layout.document <= layout.viewport && layout.panelScroll <= layout.panel
+      && layout.clipped.length === 0, `${name} must fit horizontally (${JSON.stringify(layout)})`)
+  }
+  async function seed(page, save) {
+    await page.evaluate(({ key, save }) => {
+      const state = window.Lucky8Save.migrateV1(save, () => true)
+      localStorage.setItem(key, JSON.stringify(state))
+    }, { key: KEY, save })
+    await page.reload()
+    await area(page, 'street', 'text').waitFor()
+  }
+  let hired
+  try {
+    const page = await app.firstWindow()
+    watch(page, remote, errors)
+    await app.context().setOffline(true)
+    const window = await app.browserWindow(page)
+    await window.evaluate((win) => {
+      win.setSize(360, 480)
+      win.webContents.setZoomFactor(1.5)
+    })
+    await controlShiftTicks(page)
+    await area(page, 'street', 'text').waitFor()
+
+    await seed(page, { balance: 1499999, duelBalance: 2000000, guestBalance: 3000000 })
+    const penniless = await saved(page)
+    await target(page, 'plot-08').press('Enter')
+    assert.equal(await dialog(page).locator('h2').textContent(), 'Club 08 bauen')
+    assert.equal(await buildButton(page).isDisabled(), true)
+    assert.match(await hint(page), /Dir fehlen 0,01 Chips/)
+    await assertPanelFits(page, 'Club offer')
+    assert.deepEqual(await saved(page), penniless)
+    await page.keyboard.press('Escape')
+    await dialog(page).waitFor({ state: 'hidden' })
+
+    await seed(page, { balance: 100000, duelBalance: 2000000, guestBalance: 3000000,
+      tycoon: { owned: true, slots: ['slots'], guests: 0 } })
+    const owned = await saved(page)
+    await target(page, 'plot-08').press('Enter')
+    await area(page, 'owner', 'text').waitFor()
+    await target(page, 'pad-2').press('Enter')
+    assert.equal(await dialog(page).locator('h2').textContent(), 'Stellplatz 2 bebauen')
+    await dialog(page).locator('[data-world-machine="dice"]').press('Enter')
+    const purchase = dialog(page).locator('.world-panel-actions button').first()
+    assert.match(await purchase.textContent(), /Dice bauen · 3\.300 Chips/)
+    assert.equal(await purchase.isDisabled(), true)
+    assert.match(await hint(page), /Dir fehlen 2\.300 Chips/)
+    await assertPanelFits(page, 'Machine offer')
+    await page.keyboard.press('Escape')
+    await dialog(page).waitFor({ state: 'hidden' })
+    assert.deepEqual(await saved(page), owned)
+    await target(page, 'office').press('Enter')
+    assert.equal(await dialog(page).locator('h2').textContent(), 'Büro')
+    await action(page, 'Mitarbeiter einstellen').press('Enter')
+    assert.equal(await dialog(page).locator('h2').textContent(), 'Mitarbeiter einstellen')
+    const hire = dialog(page).locator('.world-panel-actions button').first()
+    const back = action(page, 'Zurück zum Büro')
+    assert.match(await hire.textContent(), /Mitarbeiter einstellen · 1\.300 Chips/)
+    assert.equal(await hire.isDisabled(), true)
+    assert.match(await hint(page), /Dir fehlen 300 Chips/)
+    assert.equal(await back.evaluate((node) => node === document.activeElement), true)
+    await assertPanelFits(page, 'Staff offer')
+    assert.deepEqual(await saved(page), owned)
+    await page.keyboard.press('Escape')
+    await dialog(page).waitFor({ state: 'hidden' })
+
+    await seed(page, { balance: 130000, duelBalance: 2000000, guestBalance: 3000000,
+      tycoon: { owned: true, slots: ['slots'], guests: 0 } })
+    const exact = await saved(page)
+    await target(page, 'plot-08').press('Enter')
+    await area(page, 'owner', 'text').waitFor()
+    await target(page, 'office').press('Enter')
+    await action(page, 'Mitarbeiter einstellen').press('Enter')
+    await pressAndRepeatEnter(page, action(page, 'Mitarbeiter einstellen · 1.300 Chips'))
+    assert.equal(await dialog(page).locator('h2').textContent(), 'Büro', 'Held Enter must not confirm hiring twice')
+    hired = await saved(page)
+    assert.deepEqual(hired, { ...exact, revision: exact.revision + 1, balance: 0,
+      venues: [{ ...exact.venues[0], staff: [{ role: 'legacy', count: 1 }] }] })
+  } finally {
+    await app.close()
+  }
+
+  const relaunch = await _electron.launch({ executablePath: EXE, args })
+  try {
+    const page = await relaunch.firstWindow()
+    watch(page, remote, errors)
+    await relaunch.context().setOffline(true)
+    await controlShiftTicks(page)
+    await area(page, 'street', 'text').waitFor()
+    assert.deepEqual(await saved(page), hired)
+    await target(page, 'plot-08').press('Enter')
+    await area(page, 'owner', 'text').waitFor()
+    await target(page, 'office').press('Enter')
+    await action(page, 'Mitarbeiter einstellen').press('Enter')
+    assert.match(await hint(page), /Dir fehlen 2\.000 Chips/)
+  } finally {
+    await relaunch.close()
+  }
+  assert.deepEqual(remote, [])
+  assert.deepEqual(errors, [])
 })
 
 test('Casino Mania restores keyboard focus to the public station on return', async () => {
