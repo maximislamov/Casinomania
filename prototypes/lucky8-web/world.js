@@ -48,6 +48,7 @@
   const clamp = (n, lo, hi) => Math.max(lo, Math.min(hi, n))
   const number = new Intl.NumberFormat('de-DE')
   let locationInWorld = { area: 'street', x: 0, z: 7, facing: 0 }
+  let preferTextNavigation = false
 
   // Art direction is shared between the strip, the public floor and the private floor.
   const INK = 0x132126
@@ -1063,6 +1064,13 @@
     const clockLine = element('p', 'world-clock')
     clockLine.hidden = !clock
     headingText.append(kicker, title, guide, clockLine)
+    const modeButton = options.allowTextNavigation
+      ? actionButton('', toggleView, false)
+      : null
+    if (modeButton) {
+      modeButton.classList.add('world-view-mode')
+      headingText.append(modeButton)
+    }
     const wallet = element('div', 'world-wallet')
     const chip = element('span', 'world-chip', '8')
     chip.setAttribute('aria-hidden', 'true')
@@ -1141,6 +1149,7 @@
     const fallbackTitle = element('h2', '', 'Die Meile zu Fuß – ohne 3D')
     fallbackTitle.tabIndex = -1
     const fallbackText = element('p', '', 'Die 3D-Ansicht ist nicht verfügbar. Öffne Türen, Spiele und Stellplätze direkt in dieser Liste.')
+    const unavailableText = fallbackText.textContent
     const fallbackList = element('ul', 'world-fallback-list')
     fallback.append(fallbackTitle, fallbackText, fallbackList)
 
@@ -1178,7 +1187,8 @@
       teardown.push(() => target.removeEventListener(name, fn))
     }
     let disposed = false
-    let view = createView(stage, games, !!clock)
+    const prefersText = () => options.allowTextNavigation && preferTextNavigation
+    let view = prefersText() ? null : createView(stage, games, !!clock)
     let removalFromView
     let resizeObserver
     let animation = 0
@@ -1190,6 +1200,7 @@
     let panelState
     let updatePanel
     let returnFocus
+    let returnFocusKey
     let recentPads = ''
     const motion = window.matchMedia?.('(prefers-reduced-motion: reduce)')
 
@@ -1357,10 +1368,7 @@
         }
         return li
       }))
-      if (oldFocus) {
-        const target = fallbackButton(oldFocus)
-        ;(target || fallbackTitle).focus({ preventScroll: true })
-      }
+      if (oldFocus) (fallbackButton(oldFocus) || fallbackTitle).focus({ preventScroll: true })
     }
 
     function setProgress() {
@@ -1407,7 +1415,9 @@
     function stopView() {
       if (animation) window.cancelAnimationFrame(animation)
       animation = 0
+      lastFrame = 0
       resizeObserver?.disconnect()
+      resizeObserver = undefined
       removalFromView?.()
       removalFromView = undefined
       const oldView = view
@@ -1424,8 +1434,28 @@
       command.hidden = true
       fallback.hidden = false
       section.dataset.renderer = 'text'
+      fallbackText.textContent = prefersText()
+        ? 'Öffne Türen, Spiele und Stellplätze direkt in dieser Liste.'
+        : unavailableText
+      if (modeButton) modeButton.textContent = '3D-Ansicht öffnen'
       buildFallback()
       if (needsFocus) fallbackTitle.focus({ preventScroll: true })
+    }
+
+    function toggleView() {
+      if (view) {
+        preferTextNavigation = true
+        showFallback()
+        fallbackTitle.focus({ preventScroll: true })
+        return
+      }
+      preferTextNavigation = false
+      stage.hidden = false
+      command.hidden = false
+      fallback.hidden = true
+      view = createView(stage, games, !!clock)
+      setArea(true)
+      startView()
     }
 
     function setArea(focus = false) {
@@ -1624,11 +1654,12 @@
       updatePanel()
     }
 
-    function openPanel(type, source, index) {
+    function openPanel(type, source, target) {
       note()
       clearInput()
       returnFocus = source
-      panelState = { type, index }
+      returnFocusKey = target.key
+      panelState = { type, index: target.index }
       renderPanel()
       try { panel.showModal() } catch { panel.setAttribute('open', '') }
       close.focus()
@@ -1642,10 +1673,11 @@
       else panel.removeAttribute('open')
       if (restore) {
         const target = view ? (returnFocus?.isConnected ? returnFocus : stage)
-          : fallbackButton(returnFocus?.dataset.worldTarget) || fallbackTitle
+          : fallbackButton(returnFocusKey) || fallbackTitle
         target.focus({ preventScroll: true })
       }
       returnFocus = undefined
+      returnFocusKey = undefined
     }
 
     function transact(action, success) {
@@ -1707,14 +1739,14 @@
       switch (target.kind) {
         case 'entrance': enter('casino'); break
         case 'exit': enter('street'); break
-        case 'parcel': canEnterClub() ? enter('owner') : openPanel('parcel', source); break
-        case 'office': openPanel('office', source); break
+        case 'parcel': canEnterClub() ? enter('owner') : openPanel('parcel', source, target); break
+        case 'office': openPanel('office', source, target); break
         case 'corner': sleepInCorner(target); break
         case 'game': options.play(target.key, target.key); break
         case 'pad': {
           const machine = snapshot.tycoon.slots[target.index]
           if (machine && catalog.has(machine)) options.play(machine, target.key)
-          else if (!machine) openPanel('build', source, target.index)
+          else if (!machine) openPanel('build', source, target)
           break
         }
       }
@@ -1828,6 +1860,7 @@
     on(close, 'click', () => dismissPanel())
     on(panel, 'cancel', (event) => { event.preventDefault(); dismissPanel() })
     on(panel, 'keydown', (event) => {
+      if (event.key === 'Enter' && event.repeat && event.target.matches('button')) event.preventDefault()
       if (event.key === 'Escape' && !event.defaultPrevented) { event.preventDefault(); dismissPanel() }
     })
     on(window, 'keydown', (event) => {
@@ -1846,25 +1879,35 @@
         }
       }
     })
+    on(fallbackList, 'keydown', (event) => {
+      if (event.key === 'Enter' && event.repeat && event.target.matches('button[data-world-target]')) event.preventDefault()
+    })
     on(window, 'keyup', (event) => movement.delete(event.key.toLowerCase()))
     on(window, 'blur', clearInput)
     on(document, 'visibilitychange', clearInput)
     on(document, 'focusin', () => { if (!inputAllowed()) clearInput() })
 
-    setArea()
-    if (view) {
+    function startView() {
+      if (!view) return
       section.dataset.renderer = 'webgl'
+      if (modeButton) modeButton.textContent = 'Textnavigation öffnen'
       const contextLost = () => showFallback()
       const canvas = view.canvas
       canvas.addEventListener('webglcontextlost', contextLost)
-      removalFromView = () => canvas.removeEventListener('webglcontextlost', contextLost)
       const resize = () => { if (view && !disposed) view.resize(position) }
+      removalFromView = () => {
+        canvas.removeEventListener('webglcontextlost', contextLost)
+        window.removeEventListener('resize', resize)
+      }
       if (window.ResizeObserver) {
         resizeObserver = new window.ResizeObserver(resize)
         resizeObserver.observe(stage)
-      } else on(window, 'resize', resize)
+      } else window.addEventListener('resize', resize)
       animation = window.requestAnimationFrame(animate)
     }
+
+    setArea()
+    startView()
     if (focusOnEntry || options.focusTarget) {
       const target = view ? stage : fallbackButton(options.focusTarget) || fallbackTitle
       target.focus({ preventScroll: true })

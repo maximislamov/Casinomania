@@ -244,6 +244,13 @@
   animation: bounce-bin-hit 680ms ease-in-out infinite alternate;
 }
 
+@media (prefers-reduced-motion: reduce) {
+  .bounce-plinko .bounce-board-wrap::after,
+  .bounce-plinko .bounce-bin-hit {
+    animation: none;
+  }
+}
+
 .bounce-dice-stage {
   position: relative;
   height: 205px;
@@ -476,6 +483,17 @@
 
 .bounce-confetti:nth-child(4n) {
   background: linear-gradient(180deg, #39d5ff, #4572ff);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bounce-dice-halo,
+  .bounce-dice-orbit,
+  .bounce-cube,
+  .bounce-result-orb::before,
+  .bounce-result-final,
+  .bounce-confetti {
+    animation: none;
+  }
 }
 
 .bounce-target-panel {

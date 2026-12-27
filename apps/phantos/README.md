@@ -15,8 +15,10 @@ at build time; the app does not
 load the prototype or its saves. Every round is saved before its animation,
 so restarting does not charge it twice. NPC shifts run in the visible app at
 the browser prototype's cadence; each casino has its own vault, and Club 08
-profits are collected at its office. There is no night cycle, raid system,
-second business, or installer yet. If the active save cannot be read, the
+profits are collected at its office. A day lasts 15 active minutes; at night you
+sleep in one of two street corners and wake up the next morning. Time stands
+still while the window is minimized. There is no bed in your own buildings,
+raid system, second business, or installer yet. If the active save cannot be read, the
 city warns at startup, disables construction and betting, and does not
 overwrite the existing save.
 

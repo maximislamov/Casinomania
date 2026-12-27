@@ -193,19 +193,15 @@ function showSlide(index) {
   const hero = $('.hero')
   hero.style.setProperty('--hero', color)
   hero.style.setProperty('--glow', glow)
-  hero.innerHTML = `
-    <img class="hero-art" alt="" src="${art('hero-' + id)}">
-    <div class="hero-copy">
-      <div class="eyebrow">${icon('flame')} Im Spotlight</div>
-      <h1>${catalog[id].name}</h1>
-      <p>${text}</p>
-      <button class="primary" data-page="${id}">${icon('play')}Jetzt spielen</button>
-    </div>
-    <div class="dots">${featured.map(([key], i) => `<button aria-label="${catalog[key].name} anzeigen" data-slide="${i}" class="${i === slide ? 'selected' : ''}"></button>`).join('')}</div>
-    <div class="arrows">
-      <button class="circle" aria-label="Vorheriges Spiel" data-slide="${slide - 1}">${icon('chevron-left')}</button>
-      <button class="circle" aria-label="Nächstes Spiel" data-slide="${slide + 1}">${icon('chevron-right')}</button>
-    </div>`
+  hero.querySelector('.hero-art').outerHTML = `<img class="hero-art" alt="" src="${art('hero-' + id)}">`
+  hero.querySelector('h1').textContent = catalog[id].name
+  hero.querySelector('p').textContent = text
+  hero.querySelector('.primary').dataset.page = id
+  for (const dot of hero.querySelectorAll('[data-slide]')) {
+    const current = Number(dot.dataset.slide) === slide
+    dot.classList.toggle('selected', current)
+    dot.setAttribute('aria-current', current)
+  }
 }
 
 function empty(symbol, text) {
@@ -217,20 +213,23 @@ function renderGrid() {
   const ids = Object.keys(catalog).filter((id) =>
     saved ? state.favorites.includes(id) : category === 'Alle' || catalog[id].type === category,
   )
-  $('#listing').innerHTML = `
-    <div class="section-head">
-      <h2>${icon(saved ? 'heart' : 'gamepad-2')}${saved ? 'Favoriten' : 'Casino-Spiele'}</h2>
-      ${
-        saved
-          ? ''
-          : `<div class="filters">${Object.entries(filters)
-              .map(
-                ([type, symbol]) =>
-                  `<button class="${category === type ? 'selected' : ''}" aria-pressed="${category === type}" data-filter="${type}">${icon(symbol)}${type}</button>`,
-              )
-              .join('')}</div>`
-      }
-    </div>
+  const listing = $('#listing')
+  if (!$('#listing-results')) {
+    listing.innerHTML = `
+      <div class="section-head">
+        <h2>${icon(saved ? 'heart' : 'gamepad-2')}${saved ? 'Favoriten' : 'Casino-Spiele'}</h2>
+        ${saved ? '' : `<div class="filters">${Object.entries(filters)
+          .map(([type, symbol]) => `<button data-filter="${type}">${icon(symbol)}${type}</button>`)
+          .join('')}</div>`}
+      </div>
+      <div id="listing-results"></div>`
+  }
+  for (const button of listing.querySelectorAll('[data-filter]')) {
+    const current = button.dataset.filter === category
+    button.classList.toggle('selected', current)
+    button.setAttribute('aria-pressed', current)
+  }
+  $('#listing-results').innerHTML = `
     ${
       ids.length
         ? `<div class="catalog">${ids
@@ -250,8 +249,22 @@ function renderGrid() {
 }
 
 function showLobby() {
-  main.innerHTML =
-    '<section class="hero" aria-label="Empfohlene Spiele"></section><section id="listing"></section>'
+  main.innerHTML = `
+    <section class="hero" aria-label="Empfohlene Spiele">
+      <img class="hero-art" alt="">
+      <div class="hero-copy">
+        <div class="eyebrow">${icon('flame')} Im Spotlight</div>
+        <h1 aria-live="polite"></h1>
+        <p></p>
+        <button class="primary">${icon('play')}Jetzt spielen</button>
+      </div>
+      <div class="dots">${featured.map(([key], i) => `<button aria-label="${catalog[key].name} anzeigen" data-slide="${i}"></button>`).join('')}</div>
+      <div class="arrows">
+        <button class="circle" aria-label="Vorheriges Spiel" data-step="-1">${icon('chevron-left')}</button>
+        <button class="circle" aria-label="Nächstes Spiel" data-step="1">${icon('chevron-right')}</button>
+      </div>
+    </section>
+    <section id="listing"></section>`
   showSlide(slide)
   let start
   $('.hero').ontouchstart = (e) => (start = e.touches[0].clientX)
@@ -273,7 +286,8 @@ function showHistory() {
         hour: '2-digit',
         minute: '2-digit',
       })
-      return `<button class="row" data-page="${id}">
+      const key = encodeURIComponent(JSON.stringify([id, time, stake, net]))
+      return `<button class="row" data-page="${id}" data-history-key="${key}">
       <img src="${art(id)}" alt="">
       <span><b>${catalog[id].name}</b><small>${date}</small></span>
       <span>Einsatz <b>${fmt(stake)}</b></span>
@@ -283,6 +297,29 @@ function showHistory() {
     .join('')
   main.innerHTML = `<div class="section-head"><h2>${icon('history')}Verlauf</h2></div>
     ${content || empty('history', 'Deine letzten 50 Runden erscheinen hier.')}`
+}
+
+function refreshHistory(previous) {
+  if (JSON.stringify(previous) === JSON.stringify(state.history)) return
+
+  const focused = document.activeElement
+  const previousRows = [...main.querySelectorAll('[data-history-key]')]
+  const index = previousRows.indexOf(focused)
+  const emptyActionFocused = focused === main.querySelector('.empty button')
+  showHistory()
+  if (index === -1 && !emptyActionFocused) return
+
+  const rows = [...main.querySelectorAll('[data-history-key]')]
+  if (emptyActionFocused) {
+    rows[0]?.focus()
+    return
+  }
+  const key = focused.dataset.historyKey
+  // Count identical entries from the end so prepended rounds do not change their rank.
+  const rank = previousRows.slice(index).filter(row => row.dataset.historyKey === key).length
+  const matches = rows.filter(row => row.dataset.historyKey === key)
+  const next = matches.at(-rank) || matches[0] || rows[Math.min(index, rows.length - 1)] || main.querySelector('.empty button')
+  next?.focus()
 }
 
 function showGame(id) {
@@ -304,7 +341,7 @@ function showGame(id) {
           <button class="circle" data-factor="2" aria-label="Einsatz verdoppeln">${icon('plus')}</button>
         </div>
         <div class="quick">${[10, 50, 100, 500].map((value) => `<button data-value="${value}">${value}</button>`).join('')}</div>
-        <div class="result" role="status">Bereit zum Spielen</div>
+        <div class="result" role="status" tabindex="-1">Bereit zum Spielen</div>
         <div id="retry-settlement" hidden><button type="button" class="secondary">Abrechnung erneut speichern</button></div>
       </aside>
       <section id="board" aria-label="${catalog[id].name}"></section>
@@ -313,6 +350,14 @@ function showGame(id) {
   const stake = $('.stake')
   const result = $('.result')
   const retry = $('#retry-settlement')
+  const retryButton = retry.querySelector('button')
+  const board = $('#board')
+  const animated = ['slots', 'dice', 'plinko', 'roulette'].includes(id)
+  if (animated) {
+    board.addEventListener('keydown', (event) => {
+      if (event.key === 'Enter' && event.repeat && event.target instanceof HTMLButtonElement) event.preventDefault()
+    })
+  }
   const session = { id, wager: 0, multiplayer: catalog[id].type === 'Multiplayer' }
   activeGame = session
   const walletKey = session.multiplayer ? 'duelBalance' : 'balance'
@@ -340,7 +385,8 @@ function showGame(id) {
 
   function settle() {
     if (session !== activeGame || !session.settlement) return
-    const { payout, message, history } = session.settlement
+    const { payout, message, history, onSaved } = session.settlement
+    const soloRound = !session.multiplayer && !session.leaveTo
     const wager = session.wager
     const next = { ...state, [walletKey]: state[walletKey] + payout }
     if (session.localDuel) next.guestBalance += 2 * wager * 100 - payout
@@ -355,15 +401,27 @@ function showGame(id) {
       result.removeAttribute('title')
       result.textContent = 'Abrechnung nicht gespeichert. Bitte erneut versuchen.'
       retry.hidden = false
+      const focused = document.activeElement
+      if ((session.localDuel && board.contains(focused)) ||
+          (soloRound && !modal.open && (focused === document.body || board.contains(focused)))) {
+        retryButton.focus()
+      }
       return
     }
 
     session.settlement = null
     session.wager = 0
+    const retryHadFocus = (session.localDuel || soloRound) && document.activeElement === retryButton
     retry.hidden = true
     lock(false)
+    // Reclaim focus only when disabling the round button displaced it to the page.
+    if (!retryHadFocus && session.roundButton?.isConnected && document.activeElement === document.body) {
+      session.roundButton.focus({ preventScroll: true })
+    }
+    session.roundButton = null
     if (!history) {
       result.textContent = message
+      if (retryHadFocus) result.focus()
       return
     }
     const tone = history.net > 0 ? 'won' : history.net < 0 ? 'lost' : ''
@@ -373,9 +431,17 @@ function showGame(id) {
     result.title = result.textContent
     sound(history.net > 0 ? 'win' : history.net < 0 ? 'lost' : 'pop')
     toast(amount, tone)
+    if (retryHadFocus) result.focus()
+    onSaved?.()
   }
 
-  retry.querySelector('button').onclick = settle
+  retryButton.onclick = () => {
+    settle()
+    completeLeave(session)
+  }
+  retryButton.onkeydown = (event) => {
+    if ((!session.multiplayer || session.localDuel || session.leaveTo) && event.key === 'Enter' && event.repeat) event.preventDefault()
+  }
   setBet(state.bet)
   input.onfocus = () => input.select()
   input.onchange = () => setBet(input.value)
@@ -434,6 +500,8 @@ function showGame(id) {
         next.guestBalance -= wager * 100
       }
       if (!save(next)) return 0
+      const focused = document.activeElement
+      if (animated && focused instanceof HTMLButtonElement && board.contains(focused)) session.roundButton = focused
       session.wager = wager
       session.localDuel = localDuel
       if (guestToppedUp) toast('Spieler 2 erhält 10.000 Chips', 'won')
@@ -449,17 +517,20 @@ function showGame(id) {
       session.settlement = { payout: session.wager * 100, message: 'Einsatz zurück' }
       settle()
     },
-    finish(multiplier, message) {
+    finish(multiplier, message, onSaved) {
       if (session !== activeGame || !session.wager || session.settlement) return
       const wager = session.wager
       const payout = Math.round(multiplier * wager * 100)
       if (!Number.isSafeInteger(payout) || payout < 0) throw new Error('Ungültige Auszahlung')
-      session.settlement = { payout, message, history: { id, time: Date.now(), stake: wager, net: payout - wager * 100 } }
+      session.settlement = {
+        payout, message, onSaved,
+        history: { id, time: Date.now(), stake: wager, net: payout - wager * 100 },
+      }
       settle()
     },
   }
   session.abandon = session.multiplayer ? api.refund : () => api.finish(0, 'Abgebrochen')
-  session.cleanup = game.mount($('#board'), api)
+  session.cleanup = game.mount(board, api)
 }
 
 function dispatch(command) {
@@ -474,13 +545,15 @@ function dispatch(command) {
     save({ ...state, ...updates }, { ...worldSave, buildReceipt }))
 }
 
-function showWorld() {
+function showWorld(focusTarget) {
   worldView = window.Lucky8World.mount(main, {
+    allowTextNavigation: true,
     games: Object.entries(catalog).map(([id, game]) => ({
       id, name: game.name, type: game.type, usesDuelChips: game.type === 'Multiplayer',
     })),
     tycoon,
     clock: true,
+    focusTarget,
     read: () => ({ balance: state.balance, tycoon: state.tycoon }),
     readWorld() {
       const offers = property.offers(worldSave)
@@ -532,12 +605,17 @@ function showWorld() {
       sound('pop')
       return null
     },
-    play: navigate,
+    play(id, targetKey) {
+      navigate(id)
+      activeGame.worldTarget = targetKey
+      $('.table-heading [data-page="world"]').focus({ preventScroll: true })
+    },
     format: (amount) => fmt(amount / 100),
   })
 }
 
 function openPage(next) {
+  const focusTarget = activeGame?.worldTarget
   if (activeGame) {
     activeGame.cleanup?.()
     activeGame = null
@@ -548,7 +626,7 @@ function openPage(next) {
   document
     .querySelectorAll('nav button')
     .forEach((b) => b.classList.toggle('current', b.dataset.page === page))
-  if (page === 'world') showWorld()
+  if (page === 'world') showWorld(focusTarget)
   else if (page === 'lobby') showLobby()
   else if (page === 'history') showHistory()
   else if (page === 'favorites') {
@@ -559,12 +637,17 @@ function openPage(next) {
   window.scrollTo(0, 0)
 }
 
+function completeLeave(session) {
+  if (session === activeGame && session.leaveTo && !session.wager) openPage(session.leaveTo)
+}
+
 function navigate(next) {
   if (activeGame?.settlement) {
     $('#retry-settlement button').focus()
     return
   }
   if (activeGame?.wager) {
+    const session = activeGame
     dialog(
       'Runde verlassen?',
       `<p>${activeGame.multiplayer ? 'Das Duell wird abgebrochen. Beide bekommen ihren Einsatz zurück.' :
@@ -572,15 +655,47 @@ function navigate(next) {
       <button class="primary" id="stay">Weiterspielen</button>
       <button class="secondary" id="confirm">Verlassen</button>`,
       () => {
-        activeGame.abandon()
-        if (!activeGame.wager) openPage(next)
+        session.leaveTo = next
+        session.abandon()
+        if (session.wager) $('#retry-settlement button').focus()
+        else completeLeave(session)
       },
     )
-    $('#stay').onclick = () => modal.close()
+    const stay = $('#stay')
+    stay.onclick = () => modal.close()
+    stay.focus()
     return
   }
   openPage(next)
 }
+
+main.addEventListener('keydown', (event) => {
+  if (event.key === 'Enter' && event.repeat && event.target.matches('.table-heading [data-page="world"]')) {
+    event.preventDefault()
+  }
+})
+
+document.addEventListener('keydown', (event) => {
+  if (event.key !== 'Enter' || !event.repeat || !activeGame) return
+  const button = event.target.closest('button')
+  if (button?.dataset.page || (button && modal.open && $('#stay') && modal.contains(button))) {
+    event.preventDefault()
+  }
+})
+
+main.addEventListener('keydown', (event) => {
+  if (event.key !== 'Enter' || !event.repeat) return
+  if (event.target.matches('button[data-heart]') ||
+      (page === 'favorites' && event.target.matches('#listing .empty button[data-page="lobby"]'))) {
+    event.preventDefault()
+  }
+})
+
+main.addEventListener('keydown', (event) => {
+  if (event.key === 'Enter' && event.repeat && event.target.matches('button[data-step], button[data-slide], button[data-filter]')) {
+    event.preventDefault()
+  }
+})
 
 document.addEventListener('click', (e) => {
   const button = e.target.closest('button')
@@ -590,9 +705,11 @@ document.addEventListener('click', (e) => {
     if (page === 'lobby' && data.page === 'lobby') category = 'Alle'
     navigate(data.page)
   } else if (data.filter) {
+    if (category === data.filter) return
     category = data.filter
     renderGrid()
   } else if (data.slide !== undefined) showSlide(Number(data.slide))
+  else if (data.step) showSlide(slide + Number(data.step))
   else if (data.heart) {
     const id = data.heart
     const favorites = state.favorites.includes(id)
@@ -600,14 +717,28 @@ document.addEventListener('click', (e) => {
       : [...state.favorites, id]
     if (!save({ ...state, favorites })) return
     sound('pop')
-    if (page === 'favorites') renderGrid()
-    else button.setAttribute('aria-pressed', state.favorites.includes(id))
+    if (page === 'favorites') {
+      const restore = document.activeElement === button
+      const position = restore ? [...document.querySelectorAll('#listing [data-heart]')].indexOf(button) : -1
+      renderGrid()
+      if (position !== -1) {
+        const remaining = document.querySelectorAll('#listing [data-heart]')
+        const next = remaining[position] || remaining[position - 1] || $('#listing .empty button')
+        next?.focus()
+      }
+    } else button.setAttribute('aria-pressed', state.favorites.includes(id))
   }
 })
 $('#wallet').onclick = wallet
 $('#balance').onanimationend = () => $('#balance').classList.remove('collect')
 $('#close').onclick = () => modal.close()
+document.addEventListener('keydown', (event) => {
+  if (event.key === 'Enter' && event.repeat && event.target.matches('#modal button, #rules, #profile, #wallet')) {
+    event.preventDefault()
+  }
+})
 modal.addEventListener('click', (e) => {
+  if (e.target !== modal || e.detail === 0) return
   const rect = modal.getBoundingClientRect()
   if (e.clientX < rect.left || e.clientX > rect.right || e.clientY < rect.top || e.clientY > rect.bottom)
     modal.close()
@@ -631,12 +762,13 @@ $('#profile').onclick = () =>
 window.addEventListener('storage', (event) => {
   if (event.key !== saveDomain.V2_KEY) return
   const bet = state.bet
+  const history = state.history
   loadState()
   if (activeGame) state.bet = bet
   displayBalance()
   syncSound()
   if (page === 'world') worldView?.refresh()
-  else if (page === 'history') showHistory()
+  else if (page === 'history') refreshHistory(history)
   else if (page === 'favorites' || page === 'lobby') renderGrid()
   else $('.actions .heart').setAttribute('aria-pressed', state.favorites.includes(page))
 })

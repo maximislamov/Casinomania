@@ -27,12 +27,17 @@ for (const setting of ['sound', 'favorite']) {
           }
           return setItem.call(this, key, value)
         }
+        const schedule = window.setInterval
+        window.setInterval = (callback, delay, ...args) => delay === window.Lucky8Tycoon?.SHIFT_MS
+          ? 0 : schedule.call(window, callback, delay, ...args)
       }, legacy)
       await page.goto(url)
       const sound = page.locator('#sound')
       const warning = page.locator('#save-warning')
       const dice = page.locator('[data-heart="dice"]')
       const slots = page.locator('[data-heart="slots"]')
+      await sound.click()
+      await sound.click()
       const beforeRaw = await saved(page)
       const before = JSON.parse(beforeRaw)
       await page.evaluate(() => { window.failPreferenceWrite = true })

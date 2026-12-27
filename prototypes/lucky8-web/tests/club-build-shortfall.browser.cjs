@@ -26,6 +26,7 @@ test('offline Club 08 shows the exact remaining cost from casino chips only', as
         if (['webgl2', 'webgl', 'experimental-webgl'].includes(kind)) return null
         return getContext.call(this, kind, ...args)
       }
+      Object.defineProperty(Document.prototype, 'hidden', { get: () => true, configurable: true })
     })
     const city = await context.newPage()
     city.on('pageerror', error => errors.push(error.message))
