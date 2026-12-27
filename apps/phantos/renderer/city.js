@@ -56,6 +56,9 @@
       if (command?.type === 'sleep') {
         return clock.sleep(world, command, persistWorld)
       }
+      if (command?.type === 'bed') {
+        return clock.buyBed(world, command, persistWorld)
+      }
       if (command?.type === 'collect') {
         return operations.collect(world, command, persistWorld)
       }

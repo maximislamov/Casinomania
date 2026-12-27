@@ -38,6 +38,7 @@
   const OFFICE = xzTarget('office', 'office', 0, 1, 2.23)
   const CORNER_TARGETS = [xzTarget('corner-west', 'corner', -11.1, 1.0, 1.0),
     xzTarget('corner-south', 'corner', 9.5, 17.2, 1.0)]
+  const BED_TARGET = xzTarget('bed', 'bed', 9.2, -5.6, 1.0)
   const PAD_TARGETS = PADS.map(([x, z], index) => ({ ...xzTarget(`pad-${index + 1}`, 'pad', x, z, 2.1), index }))
   const thresholdFor = (index) => MILESTONES[index < 5 ? 1 : 2]
   const distance = (position, target) => Math.hypot(position.x - target.x, position.z - target.z)
@@ -757,7 +758,22 @@
     const staff = []
     const guests = new Array(PADS.length)
 
-    function update(state, tier) {
+    const bedGroup = group()
+    {
+      const frame = group(bedGroup, 9.2, 0, -5.6)
+      box(frame, WOOD, 0, 0.11, 0, 1.12, 0.22, 1.96)
+      box(frame, WOOD, 0, 0.4, -0.98, 1.12, 0.8, 0.08)
+      box(frame, 0xcfc6b4, 0, 0.29, 0, 0.98, 0.16, 1.8)
+      box(frame, 0xe7dfd0, 0, 0.4, -0.68, 0.62, 0.13, 0.4)
+      box(frame, TEAL, 0, 0.38, 0.28, 1.0, 0.09, 1.02)
+      box(frame, brass, 0, 0.41, 0.28, 1.02, 0.02, 0.1)
+      kit.shadow(frame, 0, 0.12, 1.7, 1.2)
+    }
+    bedGroup.visible = false
+    fixed.add(kit.batch(bedGroup))
+
+    function update(state, tier, bed) {
+      bedGroup.visible = !!bed
       PADS.forEach(([x, z], index) => {
         const machine = state.slots[index]
         const locked = index >= tier.capacity
@@ -914,12 +930,12 @@
       }
       return {
         canvas: renderer.domElement,
-        enter(position, state, tier, venueId) {
+        enter(position, state, tier, venueId, bed) {
           if (world) scene.remove(world.group)
           area = position.area
           world = areas[area] ||= area === 'street' ? makeStreet(T, kit, corners) : makeInterior(T, kit, area, games)
           if (area === 'street') world.update(venueId)
-          else world.update?.(state, tier)
+          else world.update?.(state, tier, bed)
           scene.background = new T.Color(area === 'street' ? 0x172a39 : 0x17242a)
           scene.fog = new T.Fog(scene.background, area === 'street' ? 18 : 20, area === 'street' ? 46 : 49)
           scene.add(world.group)
@@ -928,9 +944,9 @@
           avatar.root.rotation.y = position.facing
           follow(position, 0, true)
         },
-        refresh(state, tier, venueId) {
+        refresh(state, tier, venueId, bed) {
           areas.street?.update(venueId)
-          areas.owner?.update(state, tier)
+          areas.owner?.update(state, tier, bed)
           applyDaylight()
         },
         setDaylight(amount) {
@@ -1039,6 +1055,8 @@
     }
     const clock = options.clock === true ? window.Lucky8Clock : null
     const clockState = () => clock ? clock.normalize(construction?.clock) : null
+    const bedOwned = () => clock !== null
+      && construction?.venues?.find(({ id }) => id === LEGACY_VENUE_ID)?.bed === true
     function daylightAmount() {
       const state = clockState()
       if (!state || state.phase === 'night') return 0
@@ -1246,6 +1264,9 @@
         case 'corner': return clockState()?.phase === 'night'
           ? { label: 'Schlafecke', title: 'Schlafecke', caption: 'Hier schlafen', detail: 'Bis zum nächsten Morgen schlafen', tint: MINT }
           : { label: 'Schlafecke', title: 'Schlafecke', detail: 'Hier kannst du nachts schlafen', tint: MINT, locked: true }
+        case 'bed': return clockState()?.phase === 'night'
+          ? { label: 'Bett', title: 'Bett', caption: 'Hier schlafen', detail: 'Bis zum nächsten Morgen schlafen', tint: MINT }
+          : { label: 'Bett', title: 'Bett', detail: 'Hier kannst du nachts schlafen', tint: MINT, locked: true }
         case 'office': return { label: 'Büro', title: 'Büro · Kasse & Team', caption: 'Büro öffnen', detail: 'Schichten prüfen, Chips abholen oder Personal einstellen', tint: GOLD }
         case 'game': {
           const game = catalog.get(target.key)
@@ -1347,7 +1368,7 @@
 
     function buildFallback() {
       const state = snapshot.tycoon
-      const key = `${position.area}:${parcelVenueId()}:${buildOffer()?.price}:${rank.capacity}:${state.slots.join(',')}:${clockState()?.phase ?? ''}`
+      const key = `${position.area}:${parcelVenueId()}:${buildOffer()?.price}:${rank.capacity}:${state.slots.join(',')}:${clockState()?.phase ?? ''}:${bedOwned()}`
       if (fallbackKey === key) return
       fallbackKey = key
       const oldFocus = fallbackList.contains(document.activeElement) ? document.activeElement.dataset.worldTarget : ''
@@ -1458,9 +1479,14 @@
       startView()
     }
 
+    function areaTargets() {
+      return position.area === 'street' ? [ENTRANCE, PARCEL, ...(clock ? CORNER_TARGETS : [])]
+        : position.area === 'casino' ? [...publicTargets, EXIT]
+        : [OFFICE, ...(bedOwned() ? [BED_TARGET] : []), ...PAD_TARGETS, EXIT]
+    }
+
     function setArea(focus = false) {
-      currentTargets = position.area === 'street' ? [ENTRANCE, PARCEL, ...(clock ? CORNER_TARGETS : [])]
-        : position.area === 'casino' ? [...publicTargets, EXIT] : [OFFICE, ...PAD_TARGETS, EXIT]
+      currentTargets = areaTargets()
       section.dataset.area = position.area
       if (position.area === 'owner') section.dataset.venueId = position.venueId
       else delete section.dataset.venueId
@@ -1474,7 +1500,7 @@
       promptKey = undefined
       if (view) {
         try {
-          view.enter(position, snapshot.tycoon, rank, parcelVenueId())
+          view.enter(position, snapshot.tycoon, rank, parcelVenueId(), bedOwned())
           view.setDaylight(daylightAmount())
           view.resize(position)
           view.frame(position, 0, performance.now() / 1000, false, !!motion?.matches)
@@ -1551,7 +1577,12 @@
           renderPanel()
           panelContent.querySelector('button:not(:disabled)').focus()
         }, false)
-        buttonsRow.append(collect, hire)
+        const bedButton = clock ? actionButton('Bett kaufen', () => {
+          panelState = { type: 'bed' }
+          renderPanel()
+          panelContent.querySelector('button:not(:disabled)').focus()
+        }, false) : null
+        buttonsRow.append(collect, hire, ...(bedButton ? [bedButton] : []))
         updatePanel = () => {
           const state = snapshot.tycoon
           balanceLine()
@@ -1560,6 +1591,49 @@
           values.forEach((value, i) => { value.textContent = data[i] })
           hire.disabled = state.staff >= tycoon.STAFF_LIMIT
           hire.textContent = hire.disabled ? 'Team vollständig' : 'Mitarbeiter einstellen'
+          if (bedButton) {
+            bedButton.disabled = bedOwned()
+            bedButton.textContent = bedButton.disabled ? 'Bett vorhanden' : 'Bett kaufen'
+          }
+        }
+      } else if (current.type === 'bed') {
+        panelKicker.textContent = 'CLUB 08 / SCHLAFPLATZ'
+        panelHeading.textContent = 'Bett kaufen'
+        copy.textContent = 'Mit einem Bett kannst du nachts in Club 08 schlafen. Das Straßeneck bleibt kostenlos.'
+        const buy = actionButton('', () => {
+          const result = options.dispatch({
+            commandId: Array.from(crypto.getRandomValues(new Uint32Array(4))).join('-'),
+            expectedRevision: construction.revision,
+            type: 'bed',
+            payload: { venueId: position.venueId },
+          })
+          refresh()
+          if (result.ok) {
+            panelState = { type: 'office' }
+            renderPanel()
+            close.focus()
+            feedback('Dein Bett steht jetzt in Club 08.', 'success')
+          } else feedback('Der Kauf wurde nicht gespeichert. Bitte versuche es erneut.', 'error')
+        })
+        const back = actionButton('Zurück zum Büro', () => {
+          panelState = { type: 'office' }
+          renderPanel()
+          panelContent.querySelector('button').focus()
+        }, false)
+        buttonsRow.append(buy, back)
+        const hint = element('p', 'world-panel-hint')
+        hint.setAttribute('role', 'status')
+        panelContent.append(hint)
+        updatePanel = () => {
+          balanceLine()
+          const owned = bedOwned()
+          const shortfall = owned ? 0 : Math.max(0, clock.BED_PRICE - snapshot.balance)
+          const restore = document.activeElement === buy
+          buy.disabled = owned || shortfall > 0
+          if (restore && buy.disabled) back.focus({ preventScroll: true })
+          const message = shortfall > 0 ? `Dir fehlen ${playersChips(shortfall)} für das Bett.` : ''
+          if (hint.textContent !== message) hint.textContent = message
+          buy.textContent = owned ? 'Bett vorhanden' : `Bett kaufen · ${playersChips(clock.BED_PRICE)}`
         }
       } else if (current.type === 'hire') {
         panelKicker.textContent = 'CLUB 08 / TEAM'
@@ -1723,7 +1797,7 @@
         commandId: Array.from(crypto.getRandomValues(new Uint32Array(4))).join('-'),
         expectedRevision: construction.revision,
         type: 'sleep',
-        payload: { placeId: target.key },
+        payload: { placeId: target.kind === 'bed' ? `bed:${position.venueId}` : target.key },
       })
       refresh()
       const morning = result.events?.find(({ kind }) => kind === 'morning')
@@ -1742,6 +1816,7 @@
         case 'parcel': canEnterClub() ? enter('owner') : openPanel('parcel', source, target); break
         case 'office': openPanel('office', source, target); break
         case 'corner': sleepInCorner(target); break
+        case 'bed': sleepInCorner(target); break
         case 'game': options.play(target.key, target.key); break
         case 'pad': {
           const machine = snapshot.tycoon.slots[target.index]
@@ -1757,6 +1832,7 @@
       snapshot = options.read()
       construction = options.readWorld?.()
       rank = tycoon.tier(snapshot.tycoon)
+      currentTargets = areaTargets()
       if (round && Array.isArray(round.served)) recentPads = round.served.map((index) => index + 1).join(', ')
       if (displacedOwner()) {
         dismissPanel(false)
@@ -1764,9 +1840,10 @@
       }
       if (view) {
         try {
-          view.refresh(snapshot.tycoon, rank, parcelVenueId())
+          view.refresh(snapshot.tycoon, rank, parcelVenueId(), bedOwned())
           view.setDaylight(daylightAmount())
           if (round && Array.isArray(round.served)) view.shift(round.served)
+          if (markers.map(({ target }) => target.key).join() !== currentTargets.map(({ key }) => key).join()) buildMarkers()
           setMarkerText()
           setPrompt()
         } catch {

@@ -541,6 +541,9 @@ function dispatch(command) {
   if (command?.type === 'sleep') {
     return clock.sleep(worldSave, command, (next) => save(state, next))
   }
+  if (command?.type === 'bed') {
+    return clock.buyBed(worldSave, command, (next) => save({ ...state, balance: next.balance }, next))
+  }
   return property.dispatch(worldSave, command, (updates, buildReceipt) =>
     save({ ...state, ...updates }, { ...worldSave, buildReceipt }))
 }
