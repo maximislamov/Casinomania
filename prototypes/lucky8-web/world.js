@@ -1410,7 +1410,7 @@
         const hire = actionButton('Mitarbeiter einstellen', () => {
           panelState = { type: 'hire' }
           renderPanel()
-          panelContent.querySelector('button').focus()
+          panelContent.querySelector('button:not(:disabled)').focus()
         }, false)
         buttonsRow.append(collect, hire)
         updatePanel = () => {
@@ -1438,10 +1438,20 @@
           panelContent.querySelector('button').focus()
         }, false)
         buttonsRow.append(hire, back)
+        const hint = element('p', 'world-panel-hint')
+        hint.setAttribute('role', 'status')
+        panelContent.append(hint)
         updatePanel = () => {
           balanceLine()
-          hire.disabled = snapshot.tycoon.staff >= tycoon.STAFF_LIMIT
-          hire.textContent = hire.disabled ? 'Team vollständig' : `Mitarbeiter einstellen · ${playersChips(tycoon.hireCost(snapshot.tycoon))}`
+          const full = snapshot.tycoon.staff >= tycoon.STAFF_LIMIT
+          const price = tycoon.hireCost(snapshot.tycoon)
+          const shortfall = full ? 0 : Math.max(0, price - snapshot.balance)
+          const restore = document.activeElement === hire
+          hire.disabled = full || shortfall > 0
+          if (restore && hire.disabled) back.focus({ preventScroll: true })
+          const message = shortfall > 0 ? `Dir fehlen ${playersChips(shortfall)} für diese Einstellung.` : ''
+          if (hint.textContent !== message) hint.textContent = message
+          hire.textContent = full ? 'Team vollständig' : `Mitarbeiter einstellen · ${playersChips(price)}`
         }
       } else {
         const { index } = current
