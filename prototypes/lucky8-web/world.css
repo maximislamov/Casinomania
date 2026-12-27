@@ -545,6 +545,14 @@
   color: var(--world-text);
 }
 
+#lucky-world .world-clock {
+  margin: 5px 0 0;
+  color: var(--world-muted);
+  font-size: 0.82rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+
 #lucky-world .world-panel-hint:not(:empty) {
   margin-top: 9px;
 }

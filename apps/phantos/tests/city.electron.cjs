@@ -5,6 +5,7 @@ const { mkdtempSync } = require('node:fs')
 const { tmpdir } = require('node:os')
 const { join, resolve } = require('node:path')
 const { test } = require('node:test')
+const { inflateSync } = require('node:zlib')
 const { _electron } = require(process.env.PLAYWRIGHT_CORE || 'playwright-core')
 
 const EXE = process.env.PHANTOS_EXE || resolve(__dirname, '../dist/CasinoMania-win32-x64/CasinoMania.exe')
@@ -348,7 +349,9 @@ test('Casino Mania books casino shifts per venue and collects only the Club 08 v
     await controlShiftTicks(page)
     await area(page, 'street').waitFor({ timeout: 20000 })
     await page.evaluate(() => window.qaShiftTick())
-    assert.equal(await saved(page), null)
+    const fresh = await saved(page)
+    assert.equal(fresh.balance, 1000000)
+    assert.deepEqual(fresh.clock, { day: 1, phase: 'day', elapsedMs: 3500, canSleep: false })
 
     const seeded = await page.evaluate((key) => {
       const state = window.Lucky8Save.migrateV1({ balance: 90000, duelBalance: 32100,
@@ -388,7 +391,8 @@ test('Casino Mania books casino shifts per venue and collects only the Club 08 v
       return window.qaShiftTick()
     })
     const shifted = await saved(page)
-    assert.deepEqual(shifted, { ...seeded, revision: seeded.revision + 1, venues: [
+    assert.deepEqual(shifted, { ...seeded, revision: seeded.revision + 1,
+      clock: { ...seeded.clock, elapsedMs: 3500 }, venues: [
       { ...seeded.venues[0], guests: 1, vault: 10000, lastNet: 10000,
         lastShift: { venueId: 'club-08', served: [0], net: 10000 } },
       { ...seeded.venues[1], guests: 5, vault: 15000, lastNet: 10000,
@@ -468,7 +472,8 @@ test('Casino Mania skips shifts while the native window is minimized', async () 
     const before = JSON.parse(seeded)
     const after = await saved(page)
     assert.equal(after.venues[0].guests, before.venues[0].guests + 1)
-    assert.deepEqual(after, { ...before, revision: before.revision + 1, venues: after.venues })
+    assert.deepEqual(after, { ...before, revision: before.revision + 1,
+      clock: { ...before.clock, elapsedMs: 3500 }, venues: after.venues })
   } finally {
     await app.close()
   }
@@ -1016,6 +1021,7 @@ test('Casino Mania keeps station controls in view at 150 percent zoom', async ()
     const page = await app.firstWindow()
     watch(page, remote, errors)
     await app.context().setOffline(true)
+    await controlShiftTicks(page)
     const window = await app.browserWindow(page)
     assert.deepEqual(await window.evaluate((win) => {
       win.setSize(360, 480)
@@ -1162,6 +1168,7 @@ test('Casino Mania keeps 3D interaction controls readable in a narrow window', a
     const page = await app.firstWindow()
     watch(page, remote, errors)
     await app.context().setOffline(true)
+    await controlShiftTicks(page)
     await area(page, 'street').waitFor()
     const window = await app.browserWindow(page)
     assert.deepEqual(await window.evaluate((win) => {
@@ -1458,6 +1465,316 @@ test('Casino Mania shows the missing play chips for Club 08 offers in Windows', 
   assert.deepEqual(errors, [])
 })
 
+test('Casino Mania runs a fifteen-minute day and sleeps in a street corner in Windows', async () => {
+  const profile = mkdtempSync(join(tmpdir(), 'casino-mania-day-night-'))
+  const remote = []
+  const errors = []
+  const args = [`--user-data-dir=${profile}`, '--disable-gpu', '--disable-software-rasterizer']
+  const app = await _electron.launch({ executablePath: EXE, args })
+  const target = (page, id) => page.locator(`.world-fallback [data-world-target="${id}"]`)
+  let day2
+  try {
+    const page = await app.firstWindow()
+    watch(page, remote, errors)
+    await app.context().setOffline(true)
+    await controlShiftTicks(page)
+    await area(page, 'street', 'text').waitFor()
+    const clockLine = page.locator('.world-clock')
+
+    // A fresh game starts on the morning of day 1 with locked sleep corners.
+    assert.equal(await clockLine.textContent(), 'Tag 1 · 06:00 Uhr')
+    assert.equal(await target(page, 'corner-west').count(), 0)
+    assert.equal(await target(page, 'corner-south').count(), 0)
+
+    // One shift tick writes exactly one revision carrying only the clock.
+    await page.evaluate(() => window.qaShiftTick())
+    const morning = await saved(page)
+    assert.equal(morning.revision, 1)
+    assert.equal(morning.balance, 1000000)
+    assert.deepEqual(morning.history, [])
+    assert.deepEqual(morning.clock, { day: 1, phase: 'day', elapsedMs: 3500, canSleep: false })
+
+    await page.evaluate((key) => {
+      const state = window.Lucky8Save.migrateV1({ balance: 1000000 }, () => true)
+      state.clock = { day: 1, phase: 'day', elapsedMs: 896500, canSleep: false }
+      localStorage.setItem(key, JSON.stringify(state))
+    }, KEY)
+    await page.reload()
+    await area(page, 'street', 'text').waitFor()
+    assert.equal(await clockLine.textContent(), 'Tag 1 · 21:50 Uhr')
+
+    // The next tick caps the day at night and unlocks both corners.
+    await page.evaluate(() => window.qaShiftTick())
+    const night = await saved(page)
+    assert.equal(night.clock.phase, 'night')
+    assert.equal(night.clock.elapsedMs, 900000)
+    assert.equal(night.clock.canSleep, true)
+    assert.equal(await clockLine.textContent(), 'Tag 1 · 22:00 Uhr · Nacht')
+    assert.equal(await target(page, 'corner-west').textContent(), 'Hier schlafen')
+    assert.equal(await target(page, 'corner-south').textContent(), 'Hier schlafen')
+
+    // A full night never advances further.
+    await page.evaluate(() => window.qaShiftTick())
+    assert.deepEqual(await saved(page), night)
+
+    // Held Enter sleeps exactly once into the next morning.
+    await pressAndRepeatEnter(page, target(page, 'corner-west'))
+    day2 = await saved(page)
+    assert.deepEqual(day2, { ...night, revision: night.revision + 1,
+      clock: { day: 2, phase: 'day', elapsedMs: 0, canSleep: false } })
+    assert.equal(await clockLine.textContent(), 'Tag 2 · 06:00 Uhr')
+    assert.equal(await target(page, 'corner-west').count(), 0)
+    assert.equal(await page.locator('.world-feedback').textContent(), 'Guten Morgen! Tag 2 beginnt.')
+  } finally {
+    await app.close()
+  }
+
+  const relaunch = await _electron.launch({ executablePath: EXE, args })
+  try {
+    const page = await relaunch.firstWindow()
+    watch(page, remote, errors)
+    await relaunch.context().setOffline(true)
+    await controlShiftTicks(page)
+    await area(page, 'street', 'text').waitFor()
+    assert.deepEqual(await saved(page), day2)
+    assert.equal(await page.locator('.world-clock').textContent(), 'Tag 2 · 06:00 Uhr')
+  } finally {
+    await relaunch.close()
+  }
+  assert.deepEqual(remote, [])
+  assert.deepEqual(errors, [])
+})
+
+test('Casino Mania keeps the night when the sleep write fails in Windows', async () => {
+  const profile = mkdtempSync(join(tmpdir(), 'casino-mania-sleep-retry-'))
+  const remote = []
+  const errors = []
+  const args = [`--user-data-dir=${profile}`, '--disable-gpu', '--disable-software-rasterizer']
+  const app = await _electron.launch({ executablePath: EXE, args })
+  try {
+    const page = await app.firstWindow()
+    watch(page, remote, errors)
+    await app.context().setOffline(true)
+    await controlShiftTicks(page)
+    await area(page, 'street', 'text').waitFor()
+    await page.evaluate((key) => {
+      const state = window.Lucky8Save.migrateV1({ balance: 1000000 }, () => true)
+      state.clock = { day: 1, phase: 'night', elapsedMs: 900000, canSleep: true }
+      localStorage.setItem(key, JSON.stringify(state))
+    }, KEY)
+    await page.reload()
+    await area(page, 'street', 'text').waitFor()
+    const corner = page.locator('.world-fallback [data-world-target="corner-south"]')
+    await corner.waitFor()
+    const night = await saved(page)
+    await page.evaluate((key) => {
+      window.qaFailSleep = true
+      const setItem = Storage.prototype.setItem
+      Storage.prototype.setItem = function (name, value) {
+        if (name === key && window.qaFailSleep) throw new DOMException('QA write failure', 'QuotaExceededError')
+        return setItem.call(this, name, value)
+      }
+    }, KEY)
+    await corner.press('Enter')
+    assert.deepEqual(await saved(page), night)
+    assert.equal(await page.locator('.world-clock').textContent(), 'Tag 1 · 22:00 Uhr · Nacht')
+    assert.equal(await page.locator('.world-feedback').textContent(), 'Schlafen wurde nicht gespeichert. Bitte versuche es erneut.')
+    assert.equal(await corner.textContent(), 'Hier schlafen')
+    await page.evaluate(() => { window.qaFailSleep = false })
+    await corner.press('Enter')
+    const day2 = await saved(page)
+    assert.deepEqual(day2, { ...night, revision: night.revision + 1,
+      clock: { day: 2, phase: 'day', elapsedMs: 0, canSleep: false } })
+  } finally {
+    await app.close()
+  }
+  assert.deepEqual(remote, [])
+  assert.deepEqual(errors, [])
+})
+
+test('Casino Mania advances the day only while the window is active, even at a table', async () => {
+  const profile = mkdtempSync(join(tmpdir(), 'casino-mania-active-clock-'))
+  const remote = []
+  const errors = []
+  const args = [`--user-data-dir=${profile}`, '--disable-gpu', '--disable-software-rasterizer']
+  const app = await _electron.launch({ executablePath: EXE, args })
+  try {
+    const page = await app.firstWindow()
+    watch(page, remote, errors)
+    await app.context().setOffline(true)
+    await controlShiftTicks(page)
+    await area(page, 'street', 'text').waitFor()
+    await page.evaluate((key) => {
+      const state = window.Lucky8Save.migrateV1({ balance: 90000,
+        tycoon: { owned: true, slots: ['slots'], guests: 0 } }, () => true)
+      localStorage.setItem(key, JSON.stringify(state))
+    }, KEY)
+    await page.reload()
+    await area(page, 'street', 'text').waitFor()
+
+    // One tick carries the shift and the clock in a single revision.
+    const before = await saved(page)
+    await page.evaluate(() => window.qaShiftTick())
+    const after = await saved(page)
+    assert.equal(after.revision, before.revision + 1)
+    assert.deepEqual(after.clock, { day: 1, phase: 'day', elapsedMs: 3500, canSleep: false })
+    assert.notDeepEqual(after.venues, before.venues)
+    assert.deepEqual({ ...after, revision: before.revision, clock: before.clock, venues: before.venues }, before)
+
+    // While hidden, neither the shift nor the clock advances.
+    await page.evaluate(() => {
+      Object.defineProperty(document, 'hidden', { configurable: true, get: () => !!window.qaHidden })
+      window.qaHidden = true
+    })
+    await page.evaluate(() => window.qaShiftTick())
+    assert.deepEqual(await saved(page), after)
+    await page.evaluate(() => { window.qaHidden = false })
+
+    // Time keeps running at a station table.
+    await page.locator('.world-fallback [data-world-target="entrance"]').press('Enter')
+    await area(page, 'casino', 'text').waitFor()
+    await page.locator('.world-fallback [data-world-target="coin"]').press('Enter')
+    await action(page, 'Kopf').waitFor()
+    await page.evaluate(() => window.qaShiftTick())
+    const atTable = await saved(page)
+    assert.equal(atTable.revision, after.revision + 1)
+    assert.equal(atTable.clock.elapsedMs, 7000)
+    await page.getByRole('button', { name: 'Zurück zur Stadt', exact: true }).press('Enter')
+    await area(page, 'casino', 'text').waitFor()
+  } finally {
+    await app.close()
+  }
+  assert.deepEqual(remote, [])
+  assert.deepEqual(errors, [])
+})
+
+function pngPixels(buffer) {
+  let offset = 8
+  let width = 0
+  let height = 0
+  let channels = 0
+  const idat = []
+  while (offset < buffer.length) {
+    const length = buffer.readUInt32BE(offset)
+    const type = buffer.toString('latin1', offset + 4, offset + 8)
+    if (type === 'IHDR') {
+      width = buffer.readUInt32BE(offset + 8)
+      height = buffer.readUInt32BE(offset + 12)
+      channels = buffer[offset + 17] === 6 ? 4 : 3
+    } else if (type === 'IDAT') idat.push(buffer.subarray(offset + 8, offset + 8 + length))
+    offset += 12 + length
+  }
+  const raw = inflateSync(Buffer.concat(idat))
+  const stride = width * channels
+  const pixels = Buffer.alloc(stride * height)
+  for (let y = 0; y < height; y++) {
+    const filter = raw[y * (stride + 1)]
+    const row = raw.subarray(y * (stride + 1) + 1, (y + 1) * (stride + 1))
+    const prev = y ? pixels.subarray((y - 1) * stride, y * stride) : null
+    const out = pixels.subarray(y * stride, (y + 1) * stride)
+    for (let x = 0; x < stride; x++) {
+      const a = x >= channels ? out[x - channels] : 0
+      const b = prev ? prev[x] : 0
+      const c = prev && x >= channels ? prev[x - channels] : 0
+      const p = a + b - c
+      const pa = Math.abs(p - a)
+      const pb = Math.abs(p - b)
+      const pc = Math.abs(p - c)
+      const back = filter === 1 ? a : filter === 2 ? b : filter === 3 ? (a + b) >> 1
+        : filter === 4 ? (pa <= pb && pa <= pc ? a : pb <= pc ? b : c) : 0
+      out[x] = (row[x] + back) & 255
+    }
+  }
+  return { width, height, channels, pixels }
+}
+
+async function canvasPixels(page) {
+  const box = await page.locator('.world-canvas').boundingBox()
+  return pngPixels(await page.screenshot({ clip: box }))
+}
+
+function skyGap({ pixels, width, height, channels }) {
+  const lumas = []
+  for (let y = 0; y < height * 0.08; y++) {
+    for (let x = Math.floor(width * 0.25); x < width * 0.75; x++) {
+      const i = (y * width + x) * channels
+      lumas.push(pixels[i] + pixels[i + 1] + pixels[i + 2])
+    }
+  }
+  lumas.sort((a, b) => a - b)
+  return lumas[lumas.length - 1] - lumas[Math.floor(lumas.length / 2)]
+}
+
+function groundMean({ pixels, width, height, channels }) {
+  let sum = 0
+  let n = 0
+  for (let y = Math.floor(height * 0.62); y < height * 0.85; y++) {
+    for (let x = Math.floor(width * 0.3); x < width * 0.7; x++) {
+      const i = (y * width + x) * channels
+      sum += pixels[i] + pixels[i + 1] + pixels[i + 2]
+      n += 1
+    }
+  }
+  return sum / n
+}
+
+test('Casino Mania lets the player sleep at a 3D street corner at night', async () => {
+  const profile = mkdtempSync(join(tmpdir(), 'casino-mania-corner-3d-'))
+  const remote = []
+  const errors = []
+  const args = [`--user-data-dir=${profile}`]
+  const app = await _electron.launch({ executablePath: EXE, args })
+  try {
+    const page = await app.firstWindow()
+    watch(page, remote, errors)
+    await app.context().setOffline(true)
+    const window = await app.browserWindow(page)
+    await window.evaluate((win) => win.setSize(1100, 760))
+    await controlShiftTicks(page)
+    await area(page, 'street').waitFor()
+    await page.evaluate((key) => {
+      const state = window.Lucky8Save.migrateV1({ balance: 1000000 }, () => true)
+      state.clock = { day: 4, phase: 'night', elapsedMs: 900000, canSleep: true }
+      localStorage.setItem(key, JSON.stringify(state))
+    }, KEY)
+    await page.reload()
+    await area(page, 'street').waitFor()
+    assert.equal(await page.locator('.world-clock').textContent(), 'Tag 4 · 22:00 Uhr · Nacht')
+
+    await walk(page, ['a', 'w'], 'Hier schlafen')
+    await page.waitForTimeout(500)
+    const night = await canvasPixels(page)
+    const nightGround = groundMean(night)
+    await page.keyboard.press('e')
+    const day5 = await saved(page)
+    assert.deepEqual(day5.clock, { day: 5, phase: 'day', elapsedMs: 0, canSleep: false })
+    assert.equal(await page.locator('.world-clock').textContent(), 'Tag 5 · 06:00 Uhr')
+    assert.equal(await page.locator('.world-feedback').textContent(), 'Guten Morgen! Tag 5 beginnt.')
+    await area(page, 'street').waitFor()
+    await page.waitForTimeout(500)
+
+    // The moon differs from its neighbouring sky at night and is gone by day.
+    const morning = await canvasPixels(page)
+    assert.ok(skyGap(night) > 200 && skyGap(morning) < 100,
+      `sky gap night ${skyGap(night)} vs morning ${skyGap(morning)}`)
+    assert.ok(groundMean(morning) > nightGround * 1.2,
+      `night ground ${nightGround} vs morning ${groundMean(morning)}`)
+
+    // Advancing to midday keeps them hidden and brightens the street further.
+    for (let i = 0; i < 114; i++) await page.evaluate(() => window.qaShiftTick())
+    assert.equal((await saved(page)).clock.elapsedMs, 399000)
+    await page.waitForTimeout(500)
+    const noon = await canvasPixels(page)
+    assert.ok(skyGap(noon) < 100, `sky gap at noon ${skyGap(noon)}`)
+    assert.ok(groundMean(noon) > groundMean(morning) * 1.2,
+      `morning ground ${groundMean(morning)} vs noon ${groundMean(noon)}`)
+  } finally {
+    await app.close()
+  }
+  assert.deepEqual(remote, [])
+  assert.deepEqual(errors, [])
+})
+
 test('Casino Mania restores keyboard focus to the public station on return', async () => {
   const profile = mkdtempSync(join(tmpdir(), 'casino-mania-return-focus-'))
   const args = [`--user-data-dir=${profile}`, '--disable-gpu', '--disable-software-rasterizer']
@@ -1468,6 +1785,7 @@ test('Casino Mania restores keyboard focus to the public station on return', asy
     const page = await app.firstWindow()
     watch(page, remote, errors)
     await app.context().setOffline(true)
+    await controlShiftTicks(page)
     await area(page, 'street', 'text').waitFor()
     await page.locator('.world-fallback [data-world-target="entrance"]').press('Enter')
     await area(page, 'casino', 'text').waitFor()
@@ -1515,6 +1833,7 @@ test('Casino Mania shows the last complete station round without rewriting saved
     const page = await app.firstWindow()
     watch(page, remote, errors)
     await app.context().setOffline(true)
+    await controlShiftTicks(page)
     await area(page, 'street', 'text').waitFor()
     const before = await page.evaluate((key) => {
       const state = window.Lucky8Save.migrateV1({ balance: 1000000 }, () => true)
@@ -1554,6 +1873,7 @@ test('Casino Mania plays Coin Clash offline against the computer using only duel
     const page = await app.firstWindow()
     watch(page, remote, errors)
     await app.context().setOffline(true)
+    await controlShiftTicks(page)
     await area(page, 'street', 'text').waitFor()
     await page.evaluate((key) => {
       const random = Crypto.prototype.getRandomValues
@@ -1625,6 +1945,7 @@ test('Casino Mania plays Dice Duel at the offline 3D table with isolated duel wa
     const page = await app.firstWindow()
     watch(page, remote, errors)
     await app.context().setOffline(true)
+    await controlShiftTicks(page)
     await area(page, 'street').waitFor()
     await page.evaluate((key) => {
       const random = Crypto.prototype.getRandomValues
@@ -1721,6 +2042,7 @@ test('Casino Mania plays Gold Rush at the offline 3D table without changing casi
     const page = await app.firstWindow()
     watch(page, remote, errors)
     await app.context().setOffline(true)
+    await controlShiftTicks(page)
     await area(page, 'street').waitFor()
     await page.evaluate(() => {
       const random = Crypto.prototype.getRandomValues
@@ -1793,6 +2115,7 @@ test('Casino Mania deals and settles 21 Blitz offline at the 3D table', async ()
     const page = await app.firstWindow()
     watch(page, remote, errors)
     await app.context().setOffline(true)
+    await controlShiftTicks(page)
     await area(page, 'street').waitFor()
     await page.evaluate((key) => {
       const random = Crypto.prototype.getRandomValues

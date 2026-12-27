@@ -223,6 +223,7 @@
       ...city, format, tycoon: playableTycoon,
       games: stations.map((game) => ({ ...game, usesDuelChips: isDuel(game.id) })),
       focusTarget: returnTarget,
+      clock: true,
       play: showGame,
     })
     returnTarget = undefined
@@ -280,7 +281,6 @@
     try {
       if (!await window.casinoManiaWindow.isVisible() || !shiftActive || document.hidden) return
       const rounds = city.shift(random)
-      if (!rounds.length) return
       const round = rounds.find(({ venueId }) => venueId === window.Lucky8Save.LEGACY_VENUE)
       worldView?.refresh(round)
     } finally {

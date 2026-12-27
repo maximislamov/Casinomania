@@ -36,6 +36,8 @@
   })
   const EXIT = xzTarget('exit', 'exit', 0, 10, 0.72)
   const OFFICE = xzTarget('office', 'office', 0, 1, 2.23)
+  const CORNER_TARGETS = [xzTarget('corner-west', 'corner', -11.1, 1.0, 1.0),
+    xzTarget('corner-south', 'corner', 9.5, 17.2, 1.0)]
   const PAD_TARGETS = PADS.map(([x, z], index) => ({ ...xzTarget(`pad-${index + 1}`, 'pad', x, z, 2.1), index }))
   const thresholdFor = (index) => MILESTONES[index < 5 ? 1 : 2]
   const distance = (position, target) => Math.hypot(position.x - target.x, position.z - target.z)
@@ -214,7 +216,7 @@
     parent.add(lamp)
   }
 
-  function makeStreet(T, kit) {
+  function makeStreet(T, kit, corners = false) {
     const { box, model, group, ground, sign, paint, map } = kit
     const fixed = group()
     const brass = paint(BRASS, 'metal')
@@ -271,11 +273,23 @@
         }
       }
     }
+    const night = group()
     const moon = kit.keep(new T.MeshBasicMaterial({ color: 0xffdfaf }))
-    model(fixed, 'sphere', moon, -10.6, 7.35, -20, 1.57, 1.57, 1.57)
+    model(night, 'sphere', moon, -10.6, 7.35, -20, 1.57, 1.57, 1.57)
     for (let i = 0; i < 25; i++) {
       const size = i % 6 === 0 ? 0.077 : 0.039
-      box(fixed, i % 6 === 0 ? gold : mint, ((i * 463) % 410) / 10 - 20, 4.9 + ((i * 379) % 100) / 19, -22, size, size, size)
+      box(night, i % 6 === 0 ? gold : mint, ((i * 463) % 410) / 10 - 20, 4.9 + ((i * 379) % 100) / 19, -22, size, size, size)
+    }
+    if (corners) {
+      for (const [x, z] of [[-11.1, 1.0], [9.5, 17.2]]) {
+        const corner = group(fixed, x, 0, z)
+        box(corner, 0x8a6f4d, 0, 0.012, 0, 0.86, 0.024, 0.62)
+        box(corner, 0x9a7f5c, 0.29, 0.017, 0.34, 0.46, 0.02, 0.3)
+        box(corner, 0x4f5b63, -0.12, 0.05, -0.05, 0.72, 0.06, 0.5)
+        box(corner, 0x6d7f88, -0.11, 0.087, -0.05, 0.62, 0.035, 0.42)
+        box(corner, 0x7a6244, 0.44, 0.13, -0.18, 0.3, 0.26, 0.3)
+        kit.shadow(corner, 0, 0, 1.4, 1)
+      }
     }
 
     function facade(x, w, h, trim) {
@@ -405,12 +419,14 @@
     const clubSign = sign(club, 'CLUB 08', 'DEIN PRIVATCASINO', MINT, x, 2.67, front - 0.115, 3.19, 0.84)
     const occupiedSign = sign(club, 'GRUNDSTÜCK 08', 'BELEGT', MINT, x, 2.67, front - 0.115, 3.19, 0.84)
     clubSign.rotation.y = occupiedSign.rotation.y = Math.PI
-    fixed.add(kit.batch(vacant), kit.batch(club))
+    fixed.add(kit.batch(vacant), kit.batch(club), kit.batch(night))
     return { group: fixed, blockers, update(venueId) {
       vacant.visible = venueId === null
       club.visible = venueId !== null
       clubSign.visible = venueId === LEGACY_VENUE_ID
       occupiedSign.visible = !clubSign.visible
+    }, setNight(visible) {
+      night.visible = visible
     } }
   }
 
@@ -819,7 +835,7 @@
     } }
   }
 
-  function createView(stage, games) {
+  function createView(stage, games, corners = false) {
     const T = window.THREE
     if (!T?.WebGLRenderer) return null
     let renderer
@@ -837,13 +853,31 @@
       const projection = new T.Vector3()
       const textures = new Map()
       kit = makeKit(T, textures)
-      scene.add(new T.HemisphereLight(0xc0d9df, 0x654450, 1.62))
+      const hemi = new T.HemisphereLight(0xc0d9df, 0x654450, 1.62)
+      scene.add(hemi)
       const key = new T.DirectionalLight(0xffe2b1, 2.04)
       key.position.set(-5, 9, 7)
       scene.add(key)
       const fill = new T.DirectionalLight(0x8edbdb, 0.82)
       fill.position.set(5, 7, -6)
       scene.add(fill)
+      const nightSky = new T.Color(0x172a39)
+      const daySky = new T.Color(0x8fb7c9)
+      const sky = new T.Color()
+      let daylight = 0
+      function applyDaylight() {
+        const strength = area === 'street' ? daylight : 0
+        if (strength > 0) {
+          sky.copy(nightSky).lerp(daySky, strength)
+          scene.background.copy(sky)
+          scene.fog.color.copy(sky)
+        }
+        areas.street?.setNight?.(strength < 0.35)
+        renderer.toneMappingExposure = 1.12 + 0.58 * strength
+        hemi.intensity = 1.62 + 1.38 * strength
+        key.intensity = 2.04 + 1.56 * strength
+        fill.intensity = 0.82
+      }
       const avatar = character(kit, [0x214b4b, 0x203735, 0x924d4b, 0xd9a17b], true)
       scene.add(avatar.root)
       const areas = {}
@@ -882,12 +916,13 @@
         enter(position, state, tier, venueId) {
           if (world) scene.remove(world.group)
           area = position.area
-          world = areas[area] ||= area === 'street' ? makeStreet(T, kit) : makeInterior(T, kit, area, games)
+          world = areas[area] ||= area === 'street' ? makeStreet(T, kit, corners) : makeInterior(T, kit, area, games)
           if (area === 'street') world.update(venueId)
           else world.update?.(state, tier)
           scene.background = new T.Color(area === 'street' ? 0x172a39 : 0x17242a)
           scene.fog = new T.Fog(scene.background, area === 'street' ? 18 : 20, area === 'street' ? 46 : 49)
           scene.add(world.group)
+          applyDaylight()
           avatar.root.position.set(position.x, 0, position.z)
           avatar.root.rotation.y = position.facing
           follow(position, 0, true)
@@ -895,6 +930,11 @@
         refresh(state, tier, venueId) {
           areas.street?.update(venueId)
           areas.owner?.update(state, tier)
+          applyDaylight()
+        },
+        setDaylight(amount) {
+          daylight = amount
+          applyDaylight()
         },
         shift(served) { if (area === 'owner') world.shift(served, performance.now() / 1000) },
         resize(position) {
@@ -996,6 +1036,17 @@
       }
       return BUILD_MESSAGES[offer?.reason] || 'Kein Bauangebot verfügbar.'
     }
+    const clock = options.clock === true ? window.Lucky8Clock : null
+    const clockState = () => clock ? clock.normalize(construction?.clock) : null
+    function daylightAmount() {
+      const state = clockState()
+      if (!state || state.phase === 'night') return 0
+      const p = clamp(state.elapsedMs / clock.DAY_MS, 0, 1)
+      if (p < 0.12) return 0.55 + 0.45 * (p / 0.12)
+      if (p <= 0.68) return 1
+      const t = (p - 0.68) / 0.32
+      return 1 - t * t * (3 - 2 * t)
+    }
     let position = { ...locationInWorld }
     const displacedOwner = () => position.area === 'owner' && (!canEnterClub() || position.venueId !== parcelVenueId())
     if (displacedOwner()) position = { ...PARCEL_RETURN }
@@ -1009,7 +1060,9 @@
     const title = element('h1', '', AREAS[position.area].name)
     title.id = 'lucky-world-title'
     const guide = element('p', 'world-guide')
-    headingText.append(kicker, title, guide)
+    const clockLine = element('p', 'world-clock')
+    clockLine.hidden = !clock
+    headingText.append(kicker, title, guide, clockLine)
     const wallet = element('div', 'world-wallet')
     const chip = element('span', 'world-chip', '8')
     chip.setAttribute('aria-hidden', 'true')
@@ -1125,7 +1178,7 @@
       teardown.push(() => target.removeEventListener(name, fn))
     }
     let disposed = false
-    let view = createView(stage, games)
+    let view = createView(stage, games, !!clock)
     let removalFromView
     let resizeObserver
     let animation = 0
@@ -1179,6 +1232,9 @@
             tint: MINT }
         }
         case 'exit': return { label: 'Ausgang', title: 'Ausgang', caption: 'Zur Straße', detail: 'Zurück auf die Mitternachtsmeile', tint: MINT }
+        case 'corner': return clockState()?.phase === 'night'
+          ? { label: 'Schlafecke', title: 'Schlafecke', caption: 'Hier schlafen', detail: 'Bis zum nächsten Morgen schlafen', tint: MINT }
+          : { label: 'Schlafecke', title: 'Schlafecke', detail: 'Hier kannst du nachts schlafen', tint: MINT, locked: true }
         case 'office': return { label: 'Büro', title: 'Büro · Kasse & Team', caption: 'Büro öffnen', detail: 'Schichten prüfen, Chips abholen oder Personal einstellen', tint: GOLD }
         case 'game': {
           const game = catalog.get(target.key)
@@ -1280,7 +1336,7 @@
 
     function buildFallback() {
       const state = snapshot.tycoon
-      const key = `${position.area}:${parcelVenueId()}:${buildOffer()?.price}:${rank.capacity}:${state.slots.join(',')}`
+      const key = `${position.area}:${parcelVenueId()}:${buildOffer()?.price}:${rank.capacity}:${state.slots.join(',')}:${clockState()?.phase ?? ''}`
       if (fallbackKey === key) return
       fallbackKey = key
       const oldFocus = fallbackList.contains(document.activeElement) ? document.activeElement.dataset.worldTarget : ''
@@ -1310,6 +1366,13 @@
     function setProgress() {
       const { balance, tycoon: state } = snapshot
       walletValue.textContent = format(balance)
+      if (clock) {
+        const { day, elapsedMs, phase } = clockState()
+        const minutes = 360 + Math.floor(clamp(elapsedMs / clock.DAY_MS, 0, 1) * 96) * 10
+        const time = `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`
+        const text = `Tag ${day} · ${time} Uhr${phase === 'night' ? ' · Nacht' : ''}`
+        if (clockLine.textContent !== text) clockLine.textContent = text
+      }
       if (!canEnterClub()) {
         const occupied = parcelVenueId() !== null
         const offer = buildOffer()
@@ -1366,7 +1429,7 @@
     }
 
     function setArea(focus = false) {
-      currentTargets = position.area === 'street' ? [ENTRANCE, PARCEL]
+      currentTargets = position.area === 'street' ? [ENTRANCE, PARCEL, ...(clock ? CORNER_TARGETS : [])]
         : position.area === 'casino' ? [...publicTargets, EXIT] : [OFFICE, ...PAD_TARGETS, EXIT]
       section.dataset.area = position.area
       if (position.area === 'owner') section.dataset.venueId = position.venueId
@@ -1382,6 +1445,7 @@
       if (view) {
         try {
           view.enter(position, snapshot.tycoon, rank, parcelVenueId())
+          view.setDaylight(daylightAmount())
           view.resize(position)
           view.frame(position, 0, performance.now() / 1000, false, !!motion?.matches)
           buildMarkers()
@@ -1622,6 +1686,19 @@
       else feedback(BUILD_MESSAGES[result.error] || 'Der Bau konnte nicht abgeschlossen werden.', 'error')
     }
 
+    function sleepInCorner(target) {
+      const result = options.dispatch({
+        commandId: Array.from(crypto.getRandomValues(new Uint32Array(4))).join('-'),
+        expectedRevision: construction.revision,
+        type: 'sleep',
+        payload: { placeId: target.key },
+      })
+      refresh()
+      const morning = result.events?.find(({ kind }) => kind === 'morning')
+      if (result.ok && morning) note(`Guten Morgen! Tag ${morning.day} beginnt.`, 'success')
+      else note('Schlafen wurde nicht gespeichert. Bitte versuche es erneut.', 'error')
+    }
+
     function activate(target, source) {
       if (!target || disposed || panelState) return
       const info = targetInfo(target)
@@ -1632,6 +1709,7 @@
         case 'exit': enter('street'); break
         case 'parcel': canEnterClub() ? enter('owner') : openPanel('parcel', source); break
         case 'office': openPanel('office', source); break
+        case 'corner': sleepInCorner(target); break
         case 'game': options.play(target.key, target.key); break
         case 'pad': {
           const machine = snapshot.tycoon.slots[target.index]
@@ -1655,6 +1733,7 @@
       if (view) {
         try {
           view.refresh(snapshot.tycoon, rank, parcelVenueId())
+          view.setDaylight(daylightAmount())
           if (round && Array.isArray(round.served)) view.shift(round.served)
           setMarkerText()
           setPrompt()

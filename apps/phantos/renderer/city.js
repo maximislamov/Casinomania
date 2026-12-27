@@ -6,6 +6,7 @@
   const property = window.Lucky8Property
   const operations = window.Lucky8Operations
   const shifts = window.Lucky8Shifts
+  const clock = window.Lucky8Clock
   const isDuel = (id) => id === 'coin' || id === 'duel' || id === 'gold' || id === 'blitz'
   const isGame = (id) => id === 'slots' || id === 'dice' || id === 'plinko' || id === 'roulette' || isDuel(id)
   const diceChoices = Object.freeze(['Sicher', 'Duo', 'Risiko'])
@@ -47,10 +48,14 @@
     }
     function shift(rng) {
       if (blocked) return []
-      const next = shifts.step(world, rng)
-      return next.rounds.length && persistWorld(next.world) ? next.rounds : []
+      const { world: next, rounds } = shifts.step(clock.step(world, tycoon.SHIFT_MS), rng)
+      if (next === world) return []
+      return persistWorld(next) ? rounds : []
     }
     function dispatch(command) {
+      if (command?.type === 'sleep') {
+        return clock.sleep(world, command, persistWorld)
+      }
       if (command?.type === 'collect') {
         return operations.collect(world, command, persistWorld)
       }
@@ -127,6 +132,7 @@
         const offers = property.offers(world)
         return {
           ...saves.readWorld(world),
+          clock: clock.normalize(world.clock),
           offers: blocked ? offers.map((offer) => offer.reason === 'PLOT_OCCUPIED' ? offer
             : { ...offer, enabled: false, reason: 'SAVE_BLOCKED' }) : offers,
         }
