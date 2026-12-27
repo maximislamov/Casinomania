@@ -45,6 +45,7 @@ const saveDomain = window.Lucky8Save
 const property = window.Lucky8Property
 const operations = window.Lucky8Operations
 const shifts = window.Lucky8Shifts
+const clock = window.Lucky8Clock
 const START_CHIPS = 1000000 // Existing wallet uses hundredths of a chip.
 const isGame = (id) => Object.hasOwn(catalog, id)
 const storage = {
@@ -466,6 +467,9 @@ function dispatch(command) {
     return operations.collect(worldSave, command, (next) =>
       save({ ...state, balance: next.balance, tycoon: saveDomain.toRuntime(next).tycoon }, next))
   }
+  if (command?.type === 'sleep') {
+    return clock.sleep(worldSave, command, (next) => save(state, next))
+  }
   return property.dispatch(worldSave, command, (updates, buildReceipt) =>
     save({ ...state, ...updates }, { ...worldSave, buildReceipt }))
 }
@@ -476,11 +480,13 @@ function showWorld() {
       id, name: game.name, type: game.type, usesDuelChips: game.type === 'Multiplayer',
     })),
     tycoon,
+    clock: true,
     read: () => ({ balance: state.balance, tycoon: state.tycoon }),
     readWorld() {
       const offers = property.offers(worldSave)
       return {
         ...saveDomain.readWorld(worldSave),
+        clock: clock.normalize(worldSave.clock),
         offers: saveBlocked ? offers.map((offer) => offer.reason === 'PLOT_OCCUPIED' ? offer
           : { ...offer, enabled: false, reason: 'SAVE_BLOCKED' }) : offers,
       }
@@ -640,8 +646,9 @@ const invitation = /^#(coin|duel|blitz|gold)-([A-Z2-9]{6})$/.exec(location.hash)
 openPage(invitation ? invitation[1] : 'world')
 window.setInterval(() => {
   if (document.hidden) return
-  const next = shifts.step(worldSave, randomSample)
-  if (!next.rounds.length) return
+  if (saveBlocked) return
+  const next = shifts.step(clock.step(worldSave, tycoon.SHIFT_MS), randomSample)
+  if (next.world === worldSave) return
   const legacyRound = next.rounds.find(({ venueId }) => venueId === saveDomain.LEGACY_VENUE)
   if (save({ ...state, tycoon: saveDomain.toRuntime(next.world).tycoon }, next.world)) {
     worldView?.refresh(legacyRound)
