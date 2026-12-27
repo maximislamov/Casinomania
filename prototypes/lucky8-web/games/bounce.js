@@ -62,6 +62,7 @@
     var width = 0;
     var height = 0;
     var dpr = 1;
+    var reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 
     root.innerHTML = '';
     root.classList.add('bounce-host');
@@ -341,15 +342,19 @@
 
     function renderFrame(now) {
       if (!ctx) return;
+      var reduce = reducedMotion.matches;
+      if (reduce) now = 0;
       var m = metrics();
       ctx.clearRect(0, 0, m.w, m.h);
       drawBackground(m, now);
       drawGuides(m);
       drawPegs(m, now);
       drawLauncher(m, now);
-      drawTrail();
-      drawSparks(now);
-      drawBall(now);
+      if (!reduce) {
+        drawTrail();
+        drawSparks(now);
+      }
+      if (!reduce || !playing) drawBall(now);
     }
 
     function computePath() {
@@ -384,7 +389,7 @@
 
     function currentBallPosition(now) {
       if (!path.length) return null;
-      var elapsed = now - animationStart;
+      var elapsed = Math.max(0, now - animationStart);
       var index = Math.floor(elapsed / STEP_MS);
       if (index >= ROWS) {
         var endDone = pointFor(ROWS, finalBin);
@@ -406,7 +411,7 @@
     function animate(now) {
       if (!playing) return;
       ballPos = currentBallPosition(now);
-      if (ballPos) {
+      if (!reducedMotion.matches && ballPos) {
         trail.push({ x: ballPos.x, y: ballPos.y });
         if (trail.length > 24) trail.shift();
       }
@@ -436,7 +441,7 @@
       settled = true;
       playing = false;
       rafId = 0;
-      spawnSparks();
+      if (!reducedMotion.matches) spawnSparks();
       renderFrame(performance.now());
       layoutBins();
       var multiplier = RISKS[risk].multipliers[finalBin];
@@ -505,6 +510,7 @@
     var spinTimer = 0;
     var particlesTimer = 0;
     var finalRoll = null;
+    var reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 
     root.innerHTML = '';
     root.classList.add('bounce-host');
@@ -643,7 +649,7 @@
       slider.disabled = false;
       rollButton.disabled = false;
       rollButton.textContent = 'Nochmal würfeln';
-      makeExplosion(win);
+      if (!reducedMotion.matches) makeExplosion(win);
       playSound(api, win ? 'pop' : 'flip');
       api.finish(win ? payout : 0, win ? 'Dice unter ' + target + ': ' + fmtMult(payout) : 'Dice verloren bei ' + finalRoll);
     }
@@ -670,8 +676,10 @@
       var ticks = 0;
       ticker = window.setInterval(function () {
         ticks += 1;
-        resultNumber.textContent = faceNumber(1 + Math.floor(random(api) * 99));
-        if (ticks % 2 === 0) shuffleFaces();
+        if (!reducedMotion.matches) {
+          resultNumber.textContent = faceNumber(1 + Math.floor(random(api) * 99));
+          if (ticks % 2 === 0) shuffleFaces();
+        }
         if (ticks % 4 === 0) playSound(api, 'tick');
       }, 58);
       spinTimer = window.setTimeout(function () {

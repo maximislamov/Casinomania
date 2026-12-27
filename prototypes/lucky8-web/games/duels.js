@@ -82,7 +82,8 @@
     const player = index => local ? 'Spieler ' + (index + 1) : index === seat ? 'Du' : 'Gegenüber'
     const validMove = (index, move) => Number.isInteger(move) && move >= 0 && move < game.options(index).length
 
-    function render(content, footer = '') {
+    function render(content, footer = '', keepLocalFocus = local) {
+      const restore = keepLocalFocus && root.contains(document.activeElement)
       root.innerHTML = `<div class="duo">
         <div class="duo-top">${icon('users')} ${local ? 'Ein Gerät' : network ? 'Online' : 'Multiplayer'} · 1v1
           <span>${stake ? 'Pot · ' + amount(2 * stake) : title}</span>
@@ -90,9 +91,15 @@
         <div class="duo-body" aria-live="polite">${content}</div>
         ${footer ? '<div class="duo-footer">' + footer + '</div>' : ''}
       </div>`
+      if (restore) {
+        const next = root.querySelector('.duo-body button.primary') || root.querySelector('.duo-body h3')
+        if (next?.tagName === 'H3') next.tabIndex = -1
+        next?.focus({ preventScroll: true })
+      }
     }
 
     function menu(error = '') {
+      const wasLocal = local
       phase = 'menu'
       seat = 0
       local = false
@@ -105,7 +112,7 @@
         <div class="duo-actions">${button('local', 'Ein Gerät', true)}${button('host', 'Online einladen')}</div>`,
         `<form class="duo-join"><input aria-label="Raumcode" placeholder="Raumcode" maxlength="6"
           autocomplete="off" autocapitalize="characters" spellcheck="false" required>
-          <button class="secondary">Beitreten</button></form>`)
+          <button class="secondary">Beitreten</button></form>`, wasLocal)
     }
 
     function leave(message) {
@@ -164,7 +171,18 @@
       const label = winner === -1 ? 'Unentschieden' : local ? player(winner) + ' gewinnt!' :
         winner === seat ? 'Du gewinnst!' : 'Runde verloren'
       const perspective = local ? 0 : seat
-      api.finish(1 + (perspective ? -difference : difference), label)
+      const multiplier = 1 + (perspective ? -difference : difference)
+      if (local) {
+        phase = 'settling'
+        render('<h3>Abrechnung ausstehend</h3>')
+        api.finish(multiplier, label, () => showResult(results, winner, label))
+      } else {
+        api.finish(multiplier, label)
+        showResult(results, winner, label)
+      }
+    }
+
+    function showResult(results, winner, label) {
       const panels = results.map((r, i) => banner(i, r.value, r.detail, i === winner)).join('')
       lastResult = `<small>Runde ${round} · ${amount(stake * 2)} Chips</small>
         <div class="duo-versus duo-reveal">${panels}</div><h3>${label}</h3>`
@@ -308,6 +326,11 @@
       if (codePattern.test(code)) online(code)
       else menu('Bitte gib den sechsstelligen Raumcode ein.')
     }
+    root.onkeydown = event => {
+      if (event.key !== 'Enter' || !event.repeat) return
+      const action = event.target.closest('button[data-do]')?.dataset.do
+      if (action === 'local' || (local && action)) event.preventDefault()
+    }
     root.onclick = event => {
       const action = event.target.closest('[data-do]')?.dataset.do
       if (!action) return
@@ -325,7 +348,7 @@
     } else menu()
     return () => {
       network?.close()
-      root.onclick = root.onsubmit = null
+      root.onclick = root.onsubmit = root.onkeydown = null
     }
   }
 

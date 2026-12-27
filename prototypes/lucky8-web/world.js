@@ -44,6 +44,7 @@
   const clamp = (n, lo, hi) => Math.max(lo, Math.min(hi, n))
   const number = new Intl.NumberFormat('de-DE')
   let locationInWorld = { area: 'street', x: 0, z: 7, facing: 0 }
+  let preferTextNavigation = false
 
   // Art direction is shared between the strip, the public floor and the private floor.
   const INK = 0x132126
@@ -972,6 +973,12 @@
       const enabled = snapshot.balance >= tycoon.COST
       return { price: tycoon.COST, enabled, reason: enabled ? null : 'INSUFFICIENT_FUNDS' }
     }
+    const buildHint = (offer) => {
+      if (offer?.reason === 'INSUFFICIENT_FUNDS' && Number.isFinite(offer.price) && offer.price > snapshot.balance) {
+        return `Dir fehlen ${playersChips(offer.price - snapshot.balance)} für den Bau. Spiele in der Lucky8-Halle, um mehr zu verdienen.`
+      }
+      return BUILD_MESSAGES[offer?.reason] || 'Kein Bauangebot verfügbar.'
+    }
     let position = { ...locationInWorld }
     if (position.area === 'owner' && !ownsParcel()) position = { ...PARCEL_RETURN }
 
@@ -985,6 +992,13 @@
     title.id = 'lucky-world-title'
     const guide = element('p', 'world-guide')
     headingText.append(kicker, title, guide)
+    const modeButton = options.allowTextNavigation
+      ? actionButton('', toggleView, false)
+      : null
+    if (modeButton) {
+      modeButton.classList.add('world-view-mode')
+      headingText.append(modeButton)
+    }
     const wallet = element('div', 'world-wallet')
     const chip = element('span', 'world-chip', '8')
     chip.setAttribute('aria-hidden', 'true')
@@ -1063,6 +1077,7 @@
     const fallbackTitle = element('h2', '', 'Die Meile zu Fuß – ohne 3D')
     fallbackTitle.tabIndex = -1
     const fallbackText = element('p', '', 'Die 3D-Ansicht ist nicht verfügbar. Öffne Türen, Spiele und Stellplätze direkt in dieser Liste.')
+    const unavailableText = fallbackText.textContent
     const fallbackList = element('ul', 'world-fallback-list')
     fallback.append(fallbackTitle, fallbackText, fallbackList)
 
@@ -1100,7 +1115,8 @@
       teardown.push(() => target.removeEventListener(name, fn))
     }
     let disposed = false
-    let view = createView(stage, games)
+    const prefersText = () => options.allowTextNavigation && preferTextNavigation
+    let view = prefersText() ? null : createView(stage, games)
     let removalFromView
     let resizeObserver
     let animation = 0
@@ -1112,6 +1128,7 @@
     let panelState
     let updatePanel
     let returnFocus
+    let returnFocusKey
     let recentPads = ''
     const motion = window.matchMedia?.('(prefers-reduced-motion: reduce)')
 
@@ -1243,6 +1260,10 @@
       }
     }
 
+    function fallbackButton(key) {
+      return key && [...fallbackList.querySelectorAll('button')].find((button) => button.dataset.worldTarget === key)
+    }
+
     function buildFallback() {
       const state = snapshot.tycoon
       const key = `${position.area}:${ownsParcel()}:${buildOffer()?.price}:${rank.capacity}:${state.slots.join(',')}`
@@ -1266,10 +1287,7 @@
         }
         return li
       }))
-      if (oldFocus) {
-        const target = [...fallbackList.querySelectorAll('button')].find((button) => button.dataset.worldTarget === oldFocus)
-        ;(target || fallbackTitle).focus({ preventScroll: true })
-      }
+      if (oldFocus) (fallbackButton(oldFocus) || fallbackTitle).focus({ preventScroll: true })
     }
 
     function setProgress() {
@@ -1285,7 +1303,7 @@
         meter.max = price || 1
         meter.value = Math.min(balance, price ?? 0)
         meterDetail.textContent = offer?.enabled ? 'Bau möglich · Geh zu Grundstück 08.'
-          : BUILD_MESSAGES[offer?.reason] || 'Kein Bauangebot verfügbar.'
+          : buildHint(offer)
       } else {
         meter.hidden = false
         const next = MILESTONES[rank.level + 1]
@@ -1307,7 +1325,9 @@
     function stopView() {
       if (animation) window.cancelAnimationFrame(animation)
       animation = 0
+      lastFrame = 0
       resizeObserver?.disconnect()
+      resizeObserver = undefined
       removalFromView?.()
       removalFromView = undefined
       const oldView = view
@@ -1324,8 +1344,28 @@
       command.hidden = true
       fallback.hidden = false
       section.dataset.renderer = 'text'
+      fallbackText.textContent = prefersText()
+        ? 'Öffne Türen, Spiele und Stellplätze direkt in dieser Liste.'
+        : unavailableText
+      if (modeButton) modeButton.textContent = '3D-Ansicht öffnen'
       buildFallback()
       if (needsFocus) fallbackTitle.focus({ preventScroll: true })
+    }
+
+    function toggleView() {
+      if (view) {
+        preferTextNavigation = true
+        showFallback()
+        fallbackTitle.focus({ preventScroll: true })
+        return
+      }
+      preferTextNavigation = false
+      stage.hidden = false
+      command.hidden = false
+      fallback.hidden = true
+      view = createView(stage, games)
+      setArea(true)
+      startView()
     }
 
     function setArea(focus = false) {
@@ -1379,6 +1419,7 @@
         copy.textContent = 'Errichte dein erstes Casino gegenüber von Lucky8. Zum Start steht ein Lucky-7-Automat bereit.'
         const buy = actionButton('', buildCasino)
         const hint = element('p', 'world-panel-hint')
+        hint.setAttribute('role', 'status')
         buttonsRow.append(buy)
         panelContent.append(hint)
         updatePanel = () => {
@@ -1388,9 +1429,10 @@
           buy.disabled = !owned && !offer?.enabled
           buy.textContent = owned ? 'Privatcasino betreten'
             : offer?.price != null ? `Club 08 bauen · ${playersChips(offer.price)}` : 'Club 08 bauen'
-          hint.textContent = owned ? 'Du besitzt Club 08 bereits.'
+          const message = owned ? 'Du besitzt Club 08 bereits.'
             : offer?.enabled ? 'Die Baukosten werden einmalig vom Spielchip-Guthaben abgezogen.'
-              : BUILD_MESSAGES[offer?.reason] || 'Kein Bauangebot verfügbar.'
+              : buildHint(offer)
+          if (hint.textContent !== message) hint.textContent = message
         }
       } else if (current.type === 'office') {
         panelKicker.textContent = 'CLUB 08 / VERWALTUNG'
@@ -1476,6 +1518,9 @@
           })
         })
         buttonsRow.append(confirm)
+        const hint = element('p', 'world-panel-hint')
+        hint.setAttribute('role', 'status')
+        panelContent.append(hint)
         updatePanel = () => {
           balanceLine()
           const taken = !!snapshot.tycoon.slots[index]
@@ -1485,8 +1530,15 @@
             button.setAttribute('aria-pressed', String(current.machine === id))
             detail.textContent = gated ? `Ab ${MILESTONES[machine.minLevel].name} · ${playersChips(machine.price)}` : playersChips(machine.price)
           }
-          const machine = current.machine && tycoon.MACHINES[current.machine]
-          confirm.disabled = taken || !machine || machine.minLevel > rank.level
+          const selection = choices.find(({ id }) => id === current.machine)
+          const machine = selection?.machine
+          const available = !!machine && !taken && machine.minLevel <= rank.level
+          const shortfall = available ? Math.max(0, machine.price - snapshot.balance) : 0
+          const restore = document.activeElement === confirm
+          confirm.disabled = !available || shortfall > 0
+          if (restore && confirm.disabled) (available ? selection.button : close).focus({ preventScroll: true })
+          const message = shortfall > 0 ? `Dir fehlen ${playersChips(shortfall)} für diesen Automaten.` : ''
+          if (hint.textContent !== message) hint.textContent = message
           confirm.textContent = taken ? 'Stellplatz belegt' : machine
             ? `${catalog.get(current.machine)?.name || machine.name} bauen · ${playersChips(machine.price)}`
             : 'Automat auswählen'
@@ -1495,11 +1547,12 @@
       updatePanel()
     }
 
-    function openPanel(type, source, index) {
+    function openPanel(type, source, target) {
       note()
       clearInput()
       returnFocus = source
-      panelState = { type, index }
+      returnFocusKey = target.key
+      panelState = { type, index: target.index }
       renderPanel()
       try { panel.showModal() } catch { panel.setAttribute('open', '') }
       close.focus()
@@ -1512,10 +1565,12 @@
       if (typeof panel.close === 'function') panel.close()
       else panel.removeAttribute('open')
       if (restore) {
-        const target = returnFocus?.isConnected && (view || fallbackList.contains(returnFocus)) ? returnFocus : view ? stage : fallbackTitle
+        const target = view ? (returnFocus?.isConnected ? returnFocus : stage)
+          : fallbackButton(returnFocusKey) || fallbackTitle
         target.focus({ preventScroll: true })
       }
       returnFocus = undefined
+      returnFocusKey = undefined
     }
 
     function transact(action, success) {
@@ -1564,13 +1619,13 @@
       switch (target.kind) {
         case 'entrance': enter('casino'); break
         case 'exit': enter('street'); break
-        case 'parcel': ownsParcel() ? enter('owner') : openPanel('parcel', source); break
-        case 'office': openPanel('office', source); break
-        case 'game': options.play(target.key); break
+        case 'parcel': ownsParcel() ? enter('owner') : openPanel('parcel', source, target); break
+        case 'office': openPanel('office', source, target); break
+        case 'game': options.play(target.key, target.key); break
         case 'pad': {
           const machine = snapshot.tycoon.slots[target.index]
-          if (machine && catalog.has(machine)) options.play(machine)
-          else if (!machine) openPanel('build', source, target.index)
+          if (machine && catalog.has(machine)) options.play(machine, target.key)
+          else if (!machine) openPanel('build', source, target)
           break
         }
       }
@@ -1683,6 +1738,7 @@
     on(close, 'click', () => dismissPanel())
     on(panel, 'cancel', (event) => { event.preventDefault(); dismissPanel() })
     on(panel, 'keydown', (event) => {
+      if (event.key === 'Enter' && event.repeat && event.target.matches('button')) event.preventDefault()
       if (event.key === 'Escape' && !event.defaultPrevented) { event.preventDefault(); dismissPanel() }
     })
     on(window, 'keydown', (event) => {
@@ -1701,26 +1757,39 @@
         }
       }
     })
+    on(fallbackList, 'keydown', (event) => {
+      if (event.key === 'Enter' && event.repeat && event.target.matches('button[data-world-target]')) event.preventDefault()
+    })
     on(window, 'keyup', (event) => movement.delete(event.key.toLowerCase()))
     on(window, 'blur', clearInput)
     on(document, 'visibilitychange', clearInput)
     on(document, 'focusin', () => { if (!inputAllowed()) clearInput() })
 
-    setArea()
-    if (view) {
+    function startView() {
+      if (!view) return
       section.dataset.renderer = 'webgl'
+      if (modeButton) modeButton.textContent = 'Textnavigation öffnen'
       const contextLost = () => showFallback()
       const canvas = view.canvas
       canvas.addEventListener('webglcontextlost', contextLost)
-      removalFromView = () => canvas.removeEventListener('webglcontextlost', contextLost)
       const resize = () => { if (view && !disposed) view.resize(position) }
+      removalFromView = () => {
+        canvas.removeEventListener('webglcontextlost', contextLost)
+        window.removeEventListener('resize', resize)
+      }
       if (window.ResizeObserver) {
         resizeObserver = new window.ResizeObserver(resize)
         resizeObserver.observe(stage)
-      } else on(window, 'resize', resize)
+      } else window.addEventListener('resize', resize)
       animation = window.requestAnimationFrame(animate)
     }
-    if (focusOnEntry) (view ? stage : fallbackTitle).focus({ preventScroll: true })
+
+    setArea()
+    startView()
+    if (focusOnEntry || options.focusTarget) {
+      const target = view ? stage : fallbackButton(options.focusTarget) || fallbackTitle
+      target.focus({ preventScroll: true })
+    }
 
     return { refresh, dispose() {
       if (disposed) return
