@@ -23,6 +23,7 @@
   const xzTarget = (key, kind, x, z, labelY) => ({ key, kind, x, z, labelY })
   const ENTRANCE = xzTarget('entrance', 'entrance', 0, 0, 2.35)
   const PLOT_ID = 'plot-08'
+  const LEGACY_VENUE_ID = 'club-08'
   const PARCEL = xzTarget(PLOT_ID, 'parcel', 0, 14.2, 1.65)
   const PARCEL_FOOTPRINT = { x: 0, z: 17.15, w: 4.4, d: 4.15 }
   const PARCEL_RETURN = { area: 'street', x: PARCEL.x, z: PARCEL.z - 0.7, facing: 0 }
@@ -30,10 +31,13 @@
     PLOT_OCCUPIED: 'Dieses Grundstück ist bereits bebaut.',
     INSUFFICIENT_FUNDS: 'Dir fehlen Spielchips für den Bau. Spiele in der Lucky8-Halle, um mehr zu verdienen.',
     STALE_REVISION: 'Das Angebot wurde aktualisiert. Prüfe den Preis und versuche es erneut.',
+    SAVE_BLOCKED: 'Der Spielstand ist nicht verfügbar. Bauen ist gesperrt.',
     SAVE_FAILED: 'Der Bau wurde nicht gespeichert. Bitte versuche es erneut.',
   })
   const EXIT = xzTarget('exit', 'exit', 0, 10, 0.72)
   const OFFICE = xzTarget('office', 'office', 0, 1, 2.23)
+  const CORNER_TARGETS = [xzTarget('corner-west', 'corner', -11.1, 1.0, 1.0),
+    xzTarget('corner-south', 'corner', 9.5, 17.2, 1.0)]
   const PAD_TARGETS = PADS.map(([x, z], index) => ({ ...xzTarget(`pad-${index + 1}`, 'pad', x, z, 2.1), index }))
   const thresholdFor = (index) => MILESTONES[index < 5 ? 1 : 2]
   const distance = (position, target) => Math.hypot(position.x - target.x, position.z - target.z)
@@ -212,7 +216,7 @@
     parent.add(lamp)
   }
 
-  function makeStreet(T, kit) {
+  function makeStreet(T, kit, corners = false) {
     const { box, model, group, ground, sign, paint, map } = kit
     const fixed = group()
     const brass = paint(BRASS, 'metal')
@@ -269,11 +273,23 @@
         }
       }
     }
+    const night = group()
     const moon = kit.keep(new T.MeshBasicMaterial({ color: 0xffdfaf }))
-    model(fixed, 'sphere', moon, -10.6, 7.35, -20, 1.57, 1.57, 1.57)
+    model(night, 'sphere', moon, -10.6, 7.35, -20, 1.57, 1.57, 1.57)
     for (let i = 0; i < 25; i++) {
       const size = i % 6 === 0 ? 0.077 : 0.039
-      box(fixed, i % 6 === 0 ? gold : mint, ((i * 463) % 410) / 10 - 20, 4.9 + ((i * 379) % 100) / 19, -22, size, size, size)
+      box(night, i % 6 === 0 ? gold : mint, ((i * 463) % 410) / 10 - 20, 4.9 + ((i * 379) % 100) / 19, -22, size, size, size)
+    }
+    if (corners) {
+      for (const [x, z] of [[-11.1, 1.0], [9.5, 17.2]]) {
+        const corner = group(fixed, x, 0, z)
+        box(corner, 0x8a6f4d, 0, 0.012, 0, 0.86, 0.024, 0.62)
+        box(corner, 0x9a7f5c, 0.29, 0.017, 0.34, 0.46, 0.02, 0.3)
+        box(corner, 0x4f5b63, -0.12, 0.05, -0.05, 0.72, 0.06, 0.5)
+        box(corner, 0x6d7f88, -0.11, 0.087, -0.05, 0.62, 0.035, 0.42)
+        box(corner, 0x7a6244, 0.44, 0.13, -0.18, 0.3, 0.26, 0.3)
+        kit.shadow(corner, 0, 0, 1.4, 1)
+      }
     }
 
     function facade(x, w, h, trim) {
@@ -400,9 +416,18 @@
       box(club, brass, x + side * 1.8, 1.58, front - 0.07, 0.11, 2.85, 0.16)
       box(club, mint, x + side * 1.8, 1.76, front - 0.16, 0.071, 0.93, 0.05)
     }
-    sign(club, 'CLUB 08', 'DEIN PRIVATCASINO', MINT, x, 2.67, front - 0.115, 3.19, 0.84).rotation.y = Math.PI
-    fixed.add(kit.batch(vacant), kit.batch(club))
-    return { group: fixed, blockers, update(owned) { vacant.visible = !owned; club.visible = owned } }
+    const clubSign = sign(club, 'CLUB 08', 'DEIN PRIVATCASINO', MINT, x, 2.67, front - 0.115, 3.19, 0.84)
+    const occupiedSign = sign(club, 'GRUNDSTÜCK 08', 'BELEGT', MINT, x, 2.67, front - 0.115, 3.19, 0.84)
+    clubSign.rotation.y = occupiedSign.rotation.y = Math.PI
+    fixed.add(kit.batch(vacant), kit.batch(club), kit.batch(night))
+    return { group: fixed, blockers, update(venueId) {
+      vacant.visible = venueId === null
+      club.visible = venueId !== null
+      clubSign.visible = venueId === LEGACY_VENUE_ID
+      occupiedSign.visible = !clubSign.visible
+    }, setNight(visible) {
+      night.visible = visible
+    } }
   }
 
   function carpet(kit) {
@@ -810,7 +835,7 @@
     } }
   }
 
-  function createView(stage, games) {
+  function createView(stage, games, corners = false) {
     const T = window.THREE
     if (!T?.WebGLRenderer) return null
     let renderer
@@ -828,13 +853,31 @@
       const projection = new T.Vector3()
       const textures = new Map()
       kit = makeKit(T, textures)
-      scene.add(new T.HemisphereLight(0xc0d9df, 0x654450, 1.62))
+      const hemi = new T.HemisphereLight(0xc0d9df, 0x654450, 1.62)
+      scene.add(hemi)
       const key = new T.DirectionalLight(0xffe2b1, 2.04)
       key.position.set(-5, 9, 7)
       scene.add(key)
       const fill = new T.DirectionalLight(0x8edbdb, 0.82)
       fill.position.set(5, 7, -6)
       scene.add(fill)
+      const nightSky = new T.Color(0x172a39)
+      const daySky = new T.Color(0x8fb7c9)
+      const sky = new T.Color()
+      let daylight = 0
+      function applyDaylight() {
+        const strength = area === 'street' ? daylight : 0
+        if (strength > 0) {
+          sky.copy(nightSky).lerp(daySky, strength)
+          scene.background.copy(sky)
+          scene.fog.color.copy(sky)
+        }
+        areas.street?.setNight?.(strength < 0.35)
+        renderer.toneMappingExposure = 1.12 + 0.58 * strength
+        hemi.intensity = 1.62 + 1.38 * strength
+        key.intensity = 2.04 + 1.56 * strength
+        fill.intensity = 0.82
+      }
       const avatar = character(kit, [0x214b4b, 0x203735, 0x924d4b, 0xd9a17b], true)
       scene.add(avatar.root)
       const areas = {}
@@ -870,22 +913,28 @@
       }
       return {
         canvas: renderer.domElement,
-        enter(position, state, tier, ownsParcel) {
+        enter(position, state, tier, venueId) {
           if (world) scene.remove(world.group)
           area = position.area
-          world = areas[area] ||= area === 'street' ? makeStreet(T, kit) : makeInterior(T, kit, area, games)
-          if (area === 'street') world.update(ownsParcel)
+          world = areas[area] ||= area === 'street' ? makeStreet(T, kit, corners) : makeInterior(T, kit, area, games)
+          if (area === 'street') world.update(venueId)
           else world.update?.(state, tier)
           scene.background = new T.Color(area === 'street' ? 0x172a39 : 0x17242a)
           scene.fog = new T.Fog(scene.background, area === 'street' ? 18 : 20, area === 'street' ? 46 : 49)
           scene.add(world.group)
+          applyDaylight()
           avatar.root.position.set(position.x, 0, position.z)
           avatar.root.rotation.y = position.facing
           follow(position, 0, true)
         },
-        refresh(state, tier, ownsParcel) {
-          areas.street?.update(ownsParcel)
+        refresh(state, tier, venueId) {
+          areas.street?.update(venueId)
           areas.owner?.update(state, tier)
+          applyDaylight()
+        },
+        setDaylight(amount) {
+          daylight = amount
+          applyDaylight()
         },
         shift(served) { if (area === 'owner') world.shift(served, performance.now() / 1000) },
         resize(position) {
@@ -953,6 +1002,13 @@
     const focusOnEntry = document.activeElement?.dataset.page === 'world'
     const { tycoon, format } = options
     const games = options.games.filter((game) => Object.hasOwn(STATIONS, game.id))
+    const duelCount = games.filter((game) => game.usesDuelChips).length
+    const regularCount = games.length - duelCount
+    const entranceDetail = [
+      regularCount === 1 ? `${games.find((game) => !game.usesDuelChips).name} mit Spielchips`
+        : regularCount > 0 ? `${regularCount} Spiele mit Spielchips` : '',
+      duelCount > 0 ? `${duelCount} ${duelCount === 1 ? 'Duell' : 'Duelle'} mit Duellchips` : '',
+    ].filter(Boolean).join(' · ')
     const catalog = new Map(games.map((game) => [game.id, game]))
     const publicTargets = games.map((game) => xzTarget(game.id, 'game', ...STATIONS[game.id], TABLES.has(game.id) ? 2.24 : 2.82))
     const playersChips = (value) => `${format(value)} Chips`
@@ -961,19 +1017,39 @@
     let rank = tycoon.tier(snapshot.tycoon)
     // The pre-M1 host still exposes the original license action.
     const usesBuildContract = typeof options.readWorld === 'function' && typeof options.dispatch === 'function'
-    let construction = usesBuildContract ? options.readWorld() : null
-    const ownsParcel = () => usesBuildContract
-      ? construction.plots.some((plot) => plot.id === PLOT_ID && plot.venueId)
-      : snapshot.tycoon.owned
+    let construction = options.readWorld?.()
+    const parcelVenueId = () => construction
+      ? construction.plots.find(({ id }) => id === PLOT_ID)?.venueId ?? null
+      : snapshot.tycoon.owned ? LEGACY_VENUE_ID : null
+    const canEnterClub = () => parcelVenueId() === LEGACY_VENUE_ID
     const buildOffer = () => {
+      if (parcelVenueId() !== null) return null
       if (usesBuildContract) {
         return construction.offers?.find(({ type, targetId, kind }) => type === 'build' && targetId === PLOT_ID && kind === 'casino')
       }
       const enabled = snapshot.balance >= tycoon.COST
       return { price: tycoon.COST, enabled, reason: enabled ? null : 'INSUFFICIENT_FUNDS' }
     }
+    const buildHint = (offer) => {
+      if (offer?.reason === 'INSUFFICIENT_FUNDS' && Number.isFinite(offer.price) && offer.price > snapshot.balance) {
+        return `Dir fehlen ${playersChips(offer.price - snapshot.balance)} für den Bau. Spiele in der Lucky8-Halle, um mehr zu verdienen.`
+      }
+      return BUILD_MESSAGES[offer?.reason] || 'Kein Bauangebot verfügbar.'
+    }
+    const clock = options.clock === true ? window.Lucky8Clock : null
+    const clockState = () => clock ? clock.normalize(construction?.clock) : null
+    function daylightAmount() {
+      const state = clockState()
+      if (!state || state.phase === 'night') return 0
+      const p = clamp(state.elapsedMs / clock.DAY_MS, 0, 1)
+      if (p < 0.12) return 0.55 + 0.45 * (p / 0.12)
+      if (p <= 0.68) return 1
+      const t = (p - 0.68) / 0.32
+      return 1 - t * t * (3 - 2 * t)
+    }
     let position = { ...locationInWorld }
-    if (position.area === 'owner' && !ownsParcel()) position = { ...PARCEL_RETURN }
+    const displacedOwner = () => position.area === 'owner' && (!canEnterClub() || position.venueId !== parcelVenueId())
+    if (displacedOwner()) position = { ...PARCEL_RETURN }
 
     const section = element('section', 'world-shell')
     section.id = 'lucky-world'
@@ -984,7 +1060,9 @@
     const title = element('h1', '', AREAS[position.area].name)
     title.id = 'lucky-world-title'
     const guide = element('p', 'world-guide')
-    headingText.append(kicker, title, guide)
+    const clockLine = element('p', 'world-clock')
+    clockLine.hidden = !clock
+    headingText.append(kicker, title, guide, clockLine)
     const wallet = element('div', 'world-wallet')
     const chip = element('span', 'world-chip', '8')
     chip.setAttribute('aria-hidden', 'true')
@@ -1100,7 +1178,7 @@
       teardown.push(() => target.removeEventListener(name, fn))
     }
     let disposed = false
-    let view = createView(stage, games)
+    let view = createView(stage, games, !!clock)
     let removalFromView
     let resizeObserver
     let animation = 0
@@ -1137,10 +1215,16 @@
     function targetInfo(target) {
       const state = snapshot.tycoon
       switch (target.kind) {
-        case 'entrance': return { label: 'Lucky8', title: 'Lucky8 Spielhalle', caption: 'Lucky8 betreten', detail: '12 Spiele mit Spielchips', tint: GOLD }
+        case 'entrance': return { label: 'Lucky8', title: 'Lucky8 Spielhalle', caption: 'Lucky8 betreten',
+          detail: entranceDetail, tint: GOLD }
         case 'parcel': {
-          if (ownsParcel()) {
+          const venueId = parcelVenueId()
+          if (venueId === LEGACY_VENUE_ID) {
             return { label: 'Club 08', title: 'Dein Privatcasino', caption: 'Privatcasino betreten', detail: 'Bereit für deine nächste Schicht', tint: MINT }
+          }
+          if (venueId !== null) {
+            return { label: 'Grundstück 08', title: 'Grundstück belegt',
+              detail: 'Für diesen Betrieb ist hier kein Innenraum zugänglich.', tint: MINT, locked: true }
           }
           const offer = buildOffer()
           return { label: 'Grundstück 08', title: 'Freie Baufläche', caption: 'Bauangebot ansehen',
@@ -1148,6 +1232,9 @@
             tint: MINT }
         }
         case 'exit': return { label: 'Ausgang', title: 'Ausgang', caption: 'Zur Straße', detail: 'Zurück auf die Mitternachtsmeile', tint: MINT }
+        case 'corner': return clockState()?.phase === 'night'
+          ? { label: 'Schlafecke', title: 'Schlafecke', caption: 'Hier schlafen', detail: 'Bis zum nächsten Morgen schlafen', tint: MINT }
+          : { label: 'Schlafecke', title: 'Schlafecke', detail: 'Hier kannst du nachts schlafen', tint: MINT, locked: true }
         case 'office': return { label: 'Büro', title: 'Büro · Kasse & Team', caption: 'Büro öffnen', detail: 'Schichten prüfen, Chips abholen oder Personal einstellen', tint: GOLD }
         case 'game': {
           const game = catalog.get(target.key)
@@ -1243,9 +1330,13 @@
       }
     }
 
+    function fallbackButton(key) {
+      return key && [...fallbackList.querySelectorAll('button')].find((button) => button.dataset.worldTarget === key)
+    }
+
     function buildFallback() {
       const state = snapshot.tycoon
-      const key = `${position.area}:${ownsParcel()}:${buildOffer()?.price}:${rank.capacity}:${state.slots.join(',')}`
+      const key = `${position.area}:${parcelVenueId()}:${buildOffer()?.price}:${rank.capacity}:${state.slots.join(',')}:${clockState()?.phase ?? ''}`
       if (fallbackKey === key) return
       fallbackKey = key
       const oldFocus = fallbackList.contains(document.activeElement) ? document.activeElement.dataset.worldTarget : ''
@@ -1267,7 +1358,7 @@
         return li
       }))
       if (oldFocus) {
-        const target = [...fallbackList.querySelectorAll('button')].find((button) => button.dataset.worldTarget === oldFocus)
+        const target = fallbackButton(oldFocus)
         ;(target || fallbackTitle).focus({ preventScroll: true })
       }
     }
@@ -1275,17 +1366,26 @@
     function setProgress() {
       const { balance, tycoon: state } = snapshot
       walletValue.textContent = format(balance)
-      if (!ownsParcel()) {
+      if (clock) {
+        const { day, elapsedMs, phase } = clockState()
+        const minutes = 360 + Math.floor(clamp(elapsedMs / clock.DAY_MS, 0, 1) * 96) * 10
+        const time = `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`
+        const text = `Tag ${day} · ${time} Uhr${phase === 'night' ? ' · Nacht' : ''}`
+        if (clockLine.textContent !== text) clockLine.textContent = text
+      }
+      if (!canEnterClub()) {
+        const occupied = parcelVenueId() !== null
         const offer = buildOffer()
         const price = offer?.price
         progressTitle.textContent = 'Dein eigenes Casino'
-        progressText.textContent = 'Die feste Baufläche gegenüber von Lucky8 ist für dein erstes Casino vorgesehen.'
+        progressText.textContent = occupied ? 'Das Grundstück gegenüber von Lucky8 ist bereits belegt.'
+          : 'Die feste Baufläche gegenüber von Lucky8 ist für dein erstes Casino vorgesehen.'
         meter.hidden = price == null
         meterLabel.textContent = price == null ? '' : `${format(balance)} / ${playersChips(price)}`
         meter.max = price || 1
         meter.value = Math.min(balance, price ?? 0)
         meterDetail.textContent = offer?.enabled ? 'Bau möglich · Geh zu Grundstück 08.'
-          : BUILD_MESSAGES[offer?.reason] || 'Kein Bauangebot verfügbar.'
+          : buildHint(offer)
       } else {
         meter.hidden = false
         const next = MILESTONES[rank.level + 1]
@@ -1329,18 +1429,23 @@
     }
 
     function setArea(focus = false) {
-      currentTargets = position.area === 'street' ? [ENTRANCE, PARCEL]
+      currentTargets = position.area === 'street' ? [ENTRANCE, PARCEL, ...(clock ? CORNER_TARGETS : [])]
         : position.area === 'casino' ? [...publicTargets, EXIT] : [OFFICE, ...PAD_TARGETS, EXIT]
       section.dataset.area = position.area
+      if (position.area === 'owner') section.dataset.venueId = position.venueId
+      else delete section.dataset.venueId
       title.textContent = AREAS[position.area].name
-      guide.textContent = AREAS[position.area].guide
+      guide.textContent = position.area !== 'casino' || games.length === Object.keys(STATIONS).length
+        ? AREAS[position.area].guide : games.length === 1 ? `${games[0].name} am Automaten`
+        : games.map(({ name }) => name).join(' · ')
       stageCode.textContent = AREAS[position.area].code
       stageMode.textContent = position.area === 'street' ? 'AUSSEN' : position.area === 'casino' ? 'SPIELHALLE' : 'PRIVAT'
       clearInput()
       promptKey = undefined
       if (view) {
         try {
-          view.enter(position, snapshot.tycoon, rank, ownsParcel())
+          view.enter(position, snapshot.tycoon, rank, parcelVenueId())
+          view.setDaylight(daylightAmount())
           view.resize(position)
           view.frame(position, 0, performance.now() / 1000, false, !!motion?.matches)
           buildMarkers()
@@ -1360,6 +1465,7 @@
       if (area !== 'street') position = { area, x: 0, z: 8, facing: 0 }
       else if (lastArea === 'owner') position = { ...PARCEL_RETURN }
       else position = { area, x: 0, z: 1.65, facing: Math.PI }
+      if (area === 'owner') position.venueId = parcelVenueId()
       note()
       setArea(true)
     }
@@ -1379,18 +1485,21 @@
         copy.textContent = 'Errichte dein erstes Casino gegenüber von Lucky8. Zum Start steht ein Lucky-7-Automat bereit.'
         const buy = actionButton('', buildCasino)
         const hint = element('p', 'world-panel-hint')
+        hint.setAttribute('role', 'status')
         buttonsRow.append(buy)
         panelContent.append(hint)
         updatePanel = () => {
           balanceLine()
           const offer = buildOffer()
-          const owned = ownsParcel()
+          const owned = canEnterClub()
           buy.disabled = !owned && !offer?.enabled
           buy.textContent = owned ? 'Privatcasino betreten'
             : offer?.price != null ? `Club 08 bauen · ${playersChips(offer.price)}` : 'Club 08 bauen'
-          hint.textContent = owned ? 'Du besitzt Club 08 bereits.'
+          const message = owned ? 'Du besitzt Club 08 bereits.'
+            : parcelVenueId() !== null ? 'Dieses Grundstück ist bereits bebaut.'
             : offer?.enabled ? 'Die Baukosten werden einmalig vom Spielchip-Guthaben abgezogen.'
-              : BUILD_MESSAGES[offer?.reason] || 'Kein Bauangebot verfügbar.'
+              : buildHint(offer)
+          if (hint.textContent !== message) hint.textContent = message
         }
       } else if (current.type === 'office') {
         panelKicker.textContent = 'CLUB 08 / VERWALTUNG'
@@ -1410,7 +1519,7 @@
         const hire = actionButton('Mitarbeiter einstellen', () => {
           panelState = { type: 'hire' }
           renderPanel()
-          panelContent.querySelector('button').focus()
+          panelContent.querySelector('button:not(:disabled)').focus()
         }, false)
         buttonsRow.append(collect, hire)
         updatePanel = () => {
@@ -1438,10 +1547,20 @@
           panelContent.querySelector('button').focus()
         }, false)
         buttonsRow.append(hire, back)
+        const hint = element('p', 'world-panel-hint')
+        hint.setAttribute('role', 'status')
+        panelContent.append(hint)
         updatePanel = () => {
           balanceLine()
-          hire.disabled = snapshot.tycoon.staff >= tycoon.STAFF_LIMIT
-          hire.textContent = hire.disabled ? 'Team vollständig' : `Mitarbeiter einstellen · ${playersChips(tycoon.hireCost(snapshot.tycoon))}`
+          const full = snapshot.tycoon.staff >= tycoon.STAFF_LIMIT
+          const price = tycoon.hireCost(snapshot.tycoon)
+          const shortfall = full ? 0 : Math.max(0, price - snapshot.balance)
+          const restore = document.activeElement === hire
+          hire.disabled = full || shortfall > 0
+          if (restore && hire.disabled) back.focus({ preventScroll: true })
+          const message = shortfall > 0 ? `Dir fehlen ${playersChips(shortfall)} für diese Einstellung.` : ''
+          if (hint.textContent !== message) hint.textContent = message
+          hire.textContent = full ? 'Team vollständig' : `Mitarbeiter einstellen · ${playersChips(price)}`
         }
       } else {
         const { index } = current
@@ -1476,6 +1595,9 @@
           })
         })
         buttonsRow.append(confirm)
+        const hint = element('p', 'world-panel-hint')
+        hint.setAttribute('role', 'status')
+        panelContent.append(hint)
         updatePanel = () => {
           balanceLine()
           const taken = !!snapshot.tycoon.slots[index]
@@ -1485,8 +1607,15 @@
             button.setAttribute('aria-pressed', String(current.machine === id))
             detail.textContent = gated ? `Ab ${MILESTONES[machine.minLevel].name} · ${playersChips(machine.price)}` : playersChips(machine.price)
           }
-          const machine = current.machine && tycoon.MACHINES[current.machine]
-          confirm.disabled = taken || !machine || machine.minLevel > rank.level
+          const selection = choices.find(({ id }) => id === current.machine)
+          const machine = selection?.machine
+          const available = !!machine && !taken && machine.minLevel <= rank.level
+          const shortfall = available ? Math.max(0, machine.price - snapshot.balance) : 0
+          const restore = document.activeElement === confirm
+          confirm.disabled = !available || shortfall > 0
+          if (restore && confirm.disabled) (available ? selection.button : close).focus({ preventScroll: true })
+          const message = shortfall > 0 ? `Dir fehlen ${playersChips(shortfall)} für diesen Automaten.` : ''
+          if (hint.textContent !== message) hint.textContent = message
           confirm.textContent = taken ? 'Stellplatz belegt' : machine
             ? `${catalog.get(current.machine)?.name || machine.name} bauen · ${playersChips(machine.price)}`
             : 'Automat auswählen'
@@ -1512,7 +1641,8 @@
       if (typeof panel.close === 'function') panel.close()
       else panel.removeAttribute('open')
       if (restore) {
-        const target = returnFocus?.isConnected && (view || fallbackList.contains(returnFocus)) ? returnFocus : view ? stage : fallbackTitle
+        const target = view ? (returnFocus?.isConnected ? returnFocus : stage)
+          : fallbackButton(returnFocus?.dataset.worldTarget) || fallbackTitle
         target.focus({ preventScroll: true })
       }
       returnFocus = undefined
@@ -1530,7 +1660,7 @@
     }
 
     function buildCasino() {
-      if (ownsParcel()) {
+      if (canEnterClub()) {
         dismissPanel(false)
         enter('owner')
         return
@@ -1556,6 +1686,19 @@
       else feedback(BUILD_MESSAGES[result.error] || 'Der Bau konnte nicht abgeschlossen werden.', 'error')
     }
 
+    function sleepInCorner(target) {
+      const result = options.dispatch({
+        commandId: Array.from(crypto.getRandomValues(new Uint32Array(4))).join('-'),
+        expectedRevision: construction.revision,
+        type: 'sleep',
+        payload: { placeId: target.key },
+      })
+      refresh()
+      const morning = result.events?.find(({ kind }) => kind === 'morning')
+      if (result.ok && morning) note(`Guten Morgen! Tag ${morning.day} beginnt.`, 'success')
+      else note('Schlafen wurde nicht gespeichert. Bitte versuche es erneut.', 'error')
+    }
+
     function activate(target, source) {
       if (!target || disposed || panelState) return
       const info = targetInfo(target)
@@ -1564,12 +1707,13 @@
       switch (target.kind) {
         case 'entrance': enter('casino'); break
         case 'exit': enter('street'); break
-        case 'parcel': ownsParcel() ? enter('owner') : openPanel('parcel', source); break
+        case 'parcel': canEnterClub() ? enter('owner') : openPanel('parcel', source); break
         case 'office': openPanel('office', source); break
-        case 'game': options.play(target.key); break
+        case 'corner': sleepInCorner(target); break
+        case 'game': options.play(target.key, target.key); break
         case 'pad': {
           const machine = snapshot.tycoon.slots[target.index]
-          if (machine && catalog.has(machine)) options.play(machine)
+          if (machine && catalog.has(machine)) options.play(machine, target.key)
           else if (!machine) openPanel('build', source, target.index)
           break
         }
@@ -1579,16 +1723,17 @@
     function refresh(round) {
       if (disposed) return
       snapshot = options.read()
-      if (usesBuildContract) construction = options.readWorld()
+      construction = options.readWorld?.()
       rank = tycoon.tier(snapshot.tycoon)
       if (round && Array.isArray(round.served)) recentPads = round.served.map((index) => index + 1).join(', ')
-      if (position.area === 'owner' && !ownsParcel()) {
+      if (displacedOwner()) {
         dismissPanel(false)
         enter('street')
       }
       if (view) {
         try {
-          view.refresh(snapshot.tycoon, rank, ownsParcel())
+          view.refresh(snapshot.tycoon, rank, parcelVenueId())
+          view.setDaylight(daylightAmount())
           if (round && Array.isArray(round.served)) view.shift(round.served)
           setMarkerText()
           setPrompt()
@@ -1720,7 +1865,10 @@
       } else on(window, 'resize', resize)
       animation = window.requestAnimationFrame(animate)
     }
-    if (focusOnEntry) (view ? stage : fallbackTitle).focus({ preventScroll: true })
+    if (focusOnEntry || options.focusTarget) {
+      const target = view ? stage : fallbackButton(options.focusTarget) || fallbackTitle
+      target.focus({ preventScroll: true })
+    }
 
     return { refresh, dispose() {
       if (disposed) return
