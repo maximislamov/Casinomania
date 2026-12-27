@@ -55,6 +55,8 @@
     var rafId = 0;
     var path = [];
     var finalBin = -1;
+    var roundMultiplier = 0;
+    var roundOutcome = '';
     var animationStart = 0;
     var ballPos = null;
     var trail = [];
@@ -62,6 +64,7 @@
     var width = 0;
     var height = 0;
     var dpr = 1;
+    var reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 
     root.innerHTML = '';
     root.classList.add('bounce-host');
@@ -118,8 +121,8 @@
     var ctx = canvas.getContext('2d');
 
     function metrics() {
-      var w = Math.max(280, width || boardWrap.clientWidth || 320);
-      var h = Math.max(220, height || boardWrap.clientHeight || 280);
+      var w = width || 320;
+      var h = height || 280;
       var top = h < 250 ? 30 : 38;
       var bottom = h - (h < 250 ? 19 : 25);
       var spacing = Math.min(w * 0.074, (w * 0.75) / ROWS);
@@ -143,17 +146,26 @@
     }
 
     function resizeCanvas() {
-      var rect = boardWrap.getBoundingClientRect();
-      width = Math.max(260, rect.width);
-      height = Math.max(215, rect.height);
-      dpr = Math.min(2, window.devicePixelRatio || 1);
+      var nextWidth = boardWrap.clientWidth;
+      var nextHeight = boardWrap.clientHeight;
+      var nextDpr = Math.min(2, window.devicePixelRatio || 1);
+      if (!ctx || !nextWidth || !nextHeight) return;
+      if (width === nextWidth && height === nextHeight && dpr === nextDpr) return;
+      var sizeChanged = width !== nextWidth || height !== nextHeight;
+      width = nextWidth;
+      height = nextHeight;
+      dpr = nextDpr;
       canvas.width = Math.round(width * dpr);
       canvas.height = Math.round(height * dpr);
-      canvas.style.width = width + 'px';
-      canvas.style.height = height + 'px';
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      layoutBins();
-      renderFrame(performance.now());
+      ctx.setTransform(canvas.width / width, 0, 0, canvas.height / height, 0, 0);
+      var now = performance.now();
+      if (sizeChanged) {
+        // Animation effects were sampled in the old coordinate system.
+        trail = [];
+        sparks = [];
+        if (path.length) ballPos = currentBallPosition(now);
+      }
+      renderFrame(now);
     }
 
     function binColor(index, total) {
@@ -341,27 +353,31 @@
 
     function renderFrame(now) {
       if (!ctx) return;
+      var reduce = reducedMotion.matches;
+      if (reduce) now = 0;
       var m = metrics();
       ctx.clearRect(0, 0, m.w, m.h);
       drawBackground(m, now);
       drawGuides(m);
       drawPegs(m, now);
       drawLauncher(m, now);
-      drawTrail();
-      drawSparks(now);
-      drawBall(now);
+      if (!reduce) {
+        drawTrail();
+        drawSparks(now);
+      }
+      if (!reduce || !playing) drawBall(now);
     }
 
     function computePath() {
-      path = [{ row: 0, pos: 0 }];
+      var positions = [{ row: 0, pos: 0 }];
       var pos = 0;
       for (var row = 0; row < ROWS; row++) {
         if (random(api) < 0.5) {
           pos += 1;
         }
-        path.push({ row: row + 1, pos: pos });
+        positions.push({ row: row + 1, pos: pos });
       }
-      finalBin = pos;
+      return positions;
     }
 
     function spawnSparks() {
@@ -384,7 +400,7 @@
 
     function currentBallPosition(now) {
       if (!path.length) return null;
-      var elapsed = now - animationStart;
+      var elapsed = Math.max(0, now - animationStart);
       var index = Math.floor(elapsed / STEP_MS);
       if (index >= ROWS) {
         var endDone = pointFor(ROWS, finalBin);
@@ -406,7 +422,7 @@
     function animate(now) {
       if (!playing) return;
       ballPos = currentBallPosition(now);
-      if (ballPos) {
+      if (!reducedMotion.matches && ballPos) {
         trail.push({ x: ballPos.x, y: ballPos.y });
         if (trail.length > 24) trail.shift();
       }
@@ -417,7 +433,7 @@
       }
       var total = ROWS * STEP_MS + 390;
       if (now - animationStart >= total && !settled) {
-        settleRound();
+        settleRound(roundMultiplier, roundOutcome);
         return;
       }
       renderFrame(now);
@@ -431,16 +447,14 @@
       });
     }
 
-    function settleRound() {
+    function settleRound(multiplier, outcome) {
       if (settled) return;
       settled = true;
       playing = false;
       rafId = 0;
-      spawnSparks();
+      if (!reducedMotion.matches) spawnSparks();
       renderFrame(performance.now());
       layoutBins();
-      var multiplier = RISKS[risk].multipliers[finalBin];
-      var outcome = multiplier > 0 ? 'Plinko-Treffer ' + fmtMult(multiplier) : 'Plinko: Totalverlust';
       if (multiplier === 1) status.textContent = 'Einsatz zurück';
       else if (multiplier > 1) status.textContent = 'Gewinn! ' + fmtMult(multiplier);
       else status.textContent = multiplier > 0 ? 'Teilrückzahlung ' + fmtMult(multiplier) : 'Leider verloren';
@@ -454,13 +468,20 @@
       if (playing) return;
       var wager = api.start();
       if (!wager) return;
+      var nextPath = computePath();
+      var nextBin = nextPath[nextPath.length - 1].pos;
+      var multiplier = RISKS[risk].multipliers[nextBin];
+      var outcome = multiplier > 0 ? 'Plinko-Treffer ' + fmtMult(multiplier) : 'Plinko: Totalverlust';
+      if (api.commit && !api.commit(multiplier, outcome)) return;
       playing = true;
       settled = false;
-      finalBin = -1;
+      path = nextPath;
+      finalBin = nextBin;
+      roundMultiplier = multiplier;
+      roundOutcome = outcome;
       trail = [];
       sparks = [];
       animate.lastStep = 0;
-      computePath();
       animationStart = performance.now();
       ballPos = pointFor(0, 0);
       ballPos.y -= metrics().rowGap * 0.7;
@@ -505,6 +526,7 @@
     var spinTimer = 0;
     var particlesTimer = 0;
     var finalRoll = null;
+    var reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 
     root.innerHTML = '';
     root.classList.add('bounce-host');
@@ -626,7 +648,7 @@
       }, 950);
     }
 
-    function endRound(win, payout) {
+    function endRound(win, payout, label) {
       if (settled) return;
       settled = true;
       playing = false;
@@ -643,20 +665,23 @@
       slider.disabled = false;
       rollButton.disabled = false;
       rollButton.textContent = 'Nochmal würfeln';
-      makeExplosion(win);
+      if (!reducedMotion.matches) makeExplosion(win);
       playSound(api, win ? 'pop' : 'flip');
-      api.finish(win ? payout : 0, win ? 'Dice unter ' + target + ': ' + fmtMult(payout) : 'Dice verloren bei ' + finalRoll);
+      api.finish(win ? payout : 0, label);
     }
 
     function roll() {
       if (playing) return;
       var wager = api.start();
       if (!wager) return;
+      var rolled = 1 + Math.floor(random(api) * 100);
+      var win = rolled < target;
+      var payout = payoutFor(target);
+      var label = win ? 'Dice unter ' + target + ': ' + fmtMult(payout) : 'Dice verloren bei ' + rolled;
+      if (api.commit && !api.commit(win ? payout : 0, label)) return;
+      finalRoll = rolled;
       playing = true;
       settled = false;
-      finalRoll = 1 + Math.floor(random(api) * 100);
-      var win = finalRoll < target;
-      var payout = payoutFor(target);
       slider.disabled = true;
       rollButton.disabled = true;
       rollButton.textContent = 'Würfelt…';
@@ -670,13 +695,15 @@
       var ticks = 0;
       ticker = window.setInterval(function () {
         ticks += 1;
-        resultNumber.textContent = faceNumber(1 + Math.floor(random(api) * 99));
-        if (ticks % 2 === 0) shuffleFaces();
+        if (!reducedMotion.matches) {
+          resultNumber.textContent = faceNumber(1 + Math.floor(random(api) * 99));
+          if (ticks % 2 === 0) shuffleFaces();
+        }
         if (ticks % 4 === 0) playSound(api, 'tick');
       }, 58);
       spinTimer = window.setTimeout(function () {
         spinTimer = 0;
-        endRound(win, payout);
+        endRound(win, payout, label);
       }, 1360);
     }
 
