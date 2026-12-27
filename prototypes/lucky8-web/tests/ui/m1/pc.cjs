@@ -5,6 +5,7 @@ const path = require('node:path')
 const { pathToFileURL } = require('node:url')
 const { chromium } = require(process.env.PLAYWRIGHT_CORE || 'playwright-core')
 const fixtures = require('../../contracts/m0-v1.json')
+const worldFixtures = require('../../contracts/m0-v2-world.json')
 
 const offlineFile = path.resolve(process.argv[2] || path.join(__dirname, '../../../dist/Lucky8-3D.html'))
 const saved = (page) => page.evaluate(() => JSON.parse(localStorage.getItem('lucky8.v2')))
@@ -24,7 +25,7 @@ async function walk(page, keys, caption) {
   }
 }
 
-async function scenario(browser, { legacy, fallback = false } = {}, run) {
+async function scenario(browser, { legacy, v2, fallback = false } = {}, run) {
   const context = await browser.newContext({ offline: true, viewport: { width: 1440, height: 900 } })
   const remote = []
   context.on('request', (request) => {
@@ -38,7 +39,10 @@ async function scenario(browser, { legacy, fallback = false } = {}, run) {
     const page = await context.newPage()
     const errors = []
     page.on('pageerror', (error) => errors.push(error.message))
-    await page.addInitScript(({ legacy, fallback }) => {
+    await page.addInitScript(({ legacy, v2, fallback }) => {
+      if (v2 && !localStorage.getItem('lucky8.v2')) {
+        localStorage.setItem('lucky8.v2', JSON.stringify(v2))
+      }
       if (legacy && !localStorage.getItem('lucky8.v2')) {
         localStorage.setItem('lucky8.v1', JSON.stringify(legacy))
       }
@@ -49,7 +53,7 @@ async function scenario(browser, { legacy, fallback = false } = {}, run) {
           return getContext.call(this, kind, ...args)
         }
       }
-    }, { legacy, fallback })
+    }, { legacy, v2, fallback })
     await page.goto(pathToFileURL(offlineFile).href)
     assert.equal(await page.evaluate(() => navigator.onLine), false)
     assert.equal(await page.evaluate(() => typeof window.Lucky8Property?.dispatch), 'function', 'Use a build with the M1D host')
@@ -66,7 +70,21 @@ async function withoutFunds(page) {
   await walk(page, ['s'], 'Bauangebot ansehen')
   await page.keyboard.press('e')
   assert.equal(await buildButton(page).isDisabled(), true)
-  assert.match(await page.locator('.world-panel-hint').textContent(), /fehlen Spielchips/)
+  assert.match(await page.locator('.world-panel-hint').textContent(), /Dir fehlen 5\.000 Chips/)
+}
+
+async function blockedBuild(page) {
+  const raw = '{broken-save'
+  await page.evaluate((raw) => localStorage.setItem('lucky8.v2', raw), raw)
+  await page.reload()
+  await area(page, 'street', 'text').waitFor()
+  assert.equal(await page.locator('#save-warning').isVisible(), true)
+  await page.locator('.world-fallback [data-world-target="plot-08"]').press('Enter')
+  const button = buildButton(page)
+  await button.waitFor()
+  assert.equal(await button.isDisabled(), true)
+  assert.match(await page.locator('.world-panel-hint').textContent(), /Spielstand.*nicht verfügbar.*Bauen ist gesperrt/)
+  assert.equal(await page.evaluate(() => localStorage.getItem('lucky8.v2')), raw)
 }
 
 async function buildAndReturn(page) {
@@ -86,6 +104,7 @@ async function buildAndReturn(page) {
     }
   })
   await walk(page, ['w'], 'Lucky8 betreten')
+  assert.equal(await page.locator('.world-prompt-copy p').textContent(), '8 Spiele mit Spielchips · 4 Duelle mit Duellchips')
   await page.keyboard.press('e')
   await area(page, 'casino').waitFor()
   await walk(page, ['ArrowDown'], 'Zur Straße')
@@ -137,15 +156,39 @@ async function legacyOwner(page) {
   assert.equal((await saved(page)).balance, fixtures.find(({ name }) => name === 'owner').legacy.balance)
 }
 
+async function occupiedPlotSurvivesSettings(page) {
+  const before = await saved(page)
+  await page.locator('#sound').click()
+  const after = { ...before, sound: !before.sound, revision: before.revision + 1 }
+  assert.deepEqual(await saved(page), after)
+  await page.reload()
+  await area(page, 'street', 'text').waitFor()
+  assert.deepEqual(await saved(page), after)
+  const offer = await page.evaluate(() => {
+    const world = JSON.parse(localStorage.getItem('lucky8.v2'))
+    return window.Lucky8Property.offers(world).find(({ type }) => type === 'build')
+  })
+  assert.equal(offer.enabled, false)
+  assert.equal(offer.reason, 'PLOT_OCCUPIED')
+}
+
 async function main() {
   const browser = await chromium.launch({ channel: 'chrome', chromiumSandbox: true })
   try {
     const guest = fixtures.find(({ name }) => name === 'guest').legacy
     const owner = fixtures.find(({ name }) => name === 'owner').legacy
+    await scenario(browser, { legacy: { ...fixtures[0].legacy, balance: 1510000 }, fallback: true }, blockedBuild)
     await scenario(browser, {}, withoutFunds)
     await scenario(browser, { legacy: { ...guest, balance: 1510000, bet: 10 } }, buildAndReturn)
     await scenario(browser, { legacy: owner, fallback: true }, legacyOwner)
-    console.log(`Chrome ${browser.version()}: all three M1 offline cases passed (${offlineFile})`)
+    const { world } = worldFixtures.cases.find(({ name }) => name === 'two-venues')
+    const { tycoon, ...playerData } = guest
+    const venue = { ...world.venues.find(({ id }) => id === 'venue-example-2'), plotId: 'plot-08' }
+    const v2 = { ...playerData, ...world, schemaVersion: worldFixtures.schemaVersion,
+      balance: 1500000, plots: [{ id: 'plot-08', venueId: venue.id }], venues: [venue],
+    }
+    await scenario(browser, { v2, fallback: true }, occupiedPlotSurvivesSettings)
+    console.log(`Chrome ${browser.version()}: all five M1 offline cases passed (${offlineFile})`)
   } finally {
     await browser.close()
   }
