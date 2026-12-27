@@ -87,6 +87,19 @@ test('a night sleep commits the next morning exactly once', () => {
   assert.deepEqual(json(again), { ok: false, revision: 5, events: [], error: 'STALE_REVISION' })
 })
 
+test('sleep accepts only the two street corners', () => {
+  const current = world({ day: 1, elapsedMs: DAY_MS })
+  for (const placeId of ['office', 'plot-08', 'corner-north', 'toString']) {
+    const result = sleep(current, { commandId: 'sleep-3', expectedRevision: 4, type: 'sleep', payload: { placeId } },
+      () => { throw new Error('unexpected commit') })
+    assert.deepEqual(json(result), { ok: false, revision: 4, events: [], error: 'INVALID_PLACE' })
+  }
+  for (const placeId of ['corner-west', 'corner-south']) {
+    const result = sleep(current, { commandId: 'sleep-3', expectedRevision: 4, type: 'sleep', payload: { placeId } }, () => true)
+    assert.equal(result.ok, true)
+  }
+})
+
 test('sleep validates the command and keeps the world on a failed write', () => {
   const current = world({ day: 3, elapsedMs: DAY_MS })
   for (const command of [

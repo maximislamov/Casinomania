@@ -1517,6 +1517,13 @@ test('Casino Mania runs a fifteen-minute day and sleeps in a street corner in Wi
     await page.evaluate(() => window.qaShiftTick())
     assert.deepEqual(await saved(page), night)
 
+    // The save host rejects sleeping anywhere but the two corners.
+    const elsewhere = await page.evaluate((revision) => ['office', 'corner-north'].map((placeId) =>
+      window.CasinoManiaCity.open().dispatch({ type: 'sleep', commandId: `qa-${placeId}`,
+        expectedRevision: revision, payload: { placeId } })), night.revision)
+    assert.deepEqual(elsewhere.map(({ ok, error }) => [ok, error]), [[false, 'INVALID_PLACE'], [false, 'INVALID_PLACE']])
+    assert.deepEqual(await saved(page), night)
+
     // Held Enter sleeps exactly once into the next morning.
     await pressAndRepeatEnter(page, target(page, 'corner-west'))
     day2 = await saved(page)

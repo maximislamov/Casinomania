@@ -2,6 +2,7 @@
   'use strict'
 
   const DAY_MS = 15 * 60 * 1000
+  const SLEEP_PLACES = Object.freeze(['corner-west', 'corner-south'])
   const isRecord = (value) => value !== null && typeof value === 'object' && !Array.isArray(value)
 
   function normalize(clock) {
@@ -36,6 +37,7 @@
       || !Number.isSafeInteger(expectedRevision) || expectedRevision < 0
       || typeof placeId !== 'string' || !placeId) return fail('INVALID_COMMAND')
     if (expectedRevision !== world.revision) return fail('STALE_REVISION')
+    if (!SLEEP_PLACES.includes(placeId)) return fail('INVALID_PLACE')
     const clock = normalize(world.clock)
     if (clock.phase !== 'night') return fail('NOT_NIGHT')
     const next = { ...clock, day: clock.day + 1, elapsedMs: 0, phase: 'day', canSleep: false }
