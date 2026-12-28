@@ -1655,7 +1655,7 @@ test('Casino Mania runs a fifteen-minute day and sleeps in a street corner in Wi
     const elsewhere = await page.evaluate((revision) => ['office', 'corner-north', 'bed:club-08'].map((placeId) =>
       window.CasinoManiaCity.open().dispatch({ type: 'sleep', commandId: `qa-${placeId}`,
         expectedRevision: revision, payload: { placeId } })), night.revision)
-    assert.deepEqual(elsewhere.map(({ ok, error }) => error || ok), Array(3).fill('INVALID_PLACE'))
+    assert.deepEqual(elsewhere.map(({ ok, error }) => [ok, error]), Array(3).fill([false, 'INVALID_PLACE']))
     assert.deepEqual(await saved(page), night)
 
     // Held Enter sleeps exactly once into the next morning.
@@ -2449,6 +2449,144 @@ test('Casino Mania deals and settles 21 Blitz offline at the 3D table', async ()
     assert.deepEqual(await saved(page), lost)
   } finally {
     await app.close()
+  }
+  assert.deepEqual(remote, [])
+  assert.deepEqual(errors, [])
+})
+
+test('Casino Mania builds Bar 09, serves drinks and hires a barkeeper in Windows', async () => {
+  const profile = mkdtempSync(join(tmpdir(), 'casino-mania-bar-'))
+  const remote = []
+  const errors = []
+  const args = [`--user-data-dir=${profile}`, '--disable-gpu', '--disable-software-rasterizer']
+  const app = await _electron.launch({ executablePath: EXE, args })
+  const target = (page, id) => page.locator(`.world-fallback [data-world-target="${id}"]`)
+  const dialog = (page) => page.locator('.world-panel[open]')
+  const barOf = (state) => state.venues.find(({ id }) => id === 'bar-09')
+  async function seed(page, save, clock) {
+    await page.evaluate(({ key, save, clock }) => {
+      const state = window.Lucky8Save.migrateV1(save, () => true)
+      state.clock = clock
+      localStorage.setItem(key, JSON.stringify(state))
+    }, { key: KEY, save, clock })
+    await page.reload()
+    await area(page, 'street', 'text').waitFor()
+  }
+  let hired
+  try {
+    const page = await app.firstWindow()
+    watch(page, remote, errors)
+    await app.context().setOffline(true)
+    await controlShiftTicks(page)
+    await area(page, 'street', 'text').waitFor()
+
+    // 35,000 chips covers the 30,000 build and leaves the 5,000 barkeeper fee.
+    await seed(page, { balance: 3500000, duelBalance: 2000000, guestBalance: 3000000,
+      tycoon: { owned: true, slots: ['slots'], guests: 0 },
+      history: [{ id: 'slots', label: 'QA', wager: 100, payout: 0 }] },
+      { day: 1, phase: 'day', elapsedMs: 0, canSleep: false })
+    const seeded = await saved(page)
+    const plot = target(page, 'plot-09')
+    assert.equal(await plot.textContent(), 'Bauangebot ansehen')
+    await plot.press('Enter')
+    assert.equal(await dialog(page).locator('h2').textContent(), 'Bar 09 bauen')
+    await pressAndRepeatEnter(page, action(page, 'Bar 09 bauen · 30.000 Chips'))
+    const built = await saved(page)
+    assert.equal(built.balance, 500000)
+    assert.equal(built.revision, seeded.revision + 1)
+    assert.deepEqual(built.plots.find(({ id }) => id === 'plot-09'), { id: 'plot-09', venueId: 'bar-09' })
+    assert.equal(barOf(built).kind, 'bar')
+    assert.equal(await page.locator('.world-feedback').textContent(),
+      'Bar 09 steht. Benutze den Eingang, um deine Bar zu betreten.')
+    await area(page, 'street', 'text').waitFor()
+
+    // Entering the bar lists counter, till and exit; the first shift opens one order.
+    await target(page, 'plot-09').press('Enter')
+    await area(page, 'bar', 'text').waitFor()
+    for (const key of ['bar-counter', 'bar-till', 'exit']) assert.ok(await target(page, key).count() > 0, key)
+    await page.evaluate(() => window.qaShiftTick())
+    let state = await saved(page)
+    assert.ok(['beer', 'wine', 'lemonade'].includes(barOf(state).order), 'A shift opens one drink order')
+
+    // A wrong drink sends the guest away unpaid; the right one pays 50 chips to the vault.
+    await target(page, 'bar-counter').press('Enter')
+    assert.equal(await dialog(page).locator('h2').textContent(), 'Theke')
+    const wrong = barOf(state).order === 'beer' ? 'wine' : 'beer'
+    await dialog(page).locator(`[data-world-drink="${wrong}"]`).press('Enter')
+    state = await saved(page)
+    assert.equal(barOf(state).order, null)
+    assert.equal(barOf(state).vault, 0)
+    assert.equal(barOf(state).guests, 0)
+    await page.evaluate(() => window.qaShiftTick())
+    state = await saved(page)
+    assert.ok(barOf(state).order)
+    await dialog(page).locator(`[data-world-drink="${barOf(state).order}"]`).press('Enter')
+    state = await saved(page)
+    assert.equal(barOf(state).vault, 5000)
+    assert.equal(barOf(state).guests, 1)
+    assert.equal(state.balance, 500000, 'Serving never touches the wallet')
+
+    // The till collects the vault into the wallet and then reports it empty.
+    await page.keyboard.press('Escape')
+    await dialog(page).waitFor({ state: 'hidden' })
+    await target(page, 'bar-till').press('Enter')
+    assert.equal(await dialog(page).locator('h2').textContent(), 'Kasse & Team')
+    await action(page, 'Chips abholen').press('Enter')
+    state = await saved(page)
+    assert.equal(state.balance, 505000)
+    assert.equal(barOf(state).vault, 0)
+    await action(page, 'Chips abholen').press('Enter')
+    assert.equal(await dialog(page).locator('.world-panel-feedback').textContent(), 'Kein Guthaben im Tresor.')
+
+    // The barkeeper costs exactly the remaining 5,000 chips, once.
+    await action(page, 'Barkeeper einstellen').press('Enter')
+    assert.equal(await dialog(page).locator('h2').textContent(), 'Barkeeper einstellen')
+    await pressAndRepeatEnter(page, action(page, 'Barkeeper einstellen · 5.000 Chips'))
+    hired = await saved(page)
+    assert.equal(hired.balance, 5000)
+    assert.equal(hired.venues.find(({ id }) => id === 'bar-09').staff.length, 1)
+    assert.equal(hired.venues.find(({ id }) => id === 'bar-09').bartenderShifts, 0)
+    assert.equal(await dialog(page).locator('h2').textContent(), 'Kasse & Team')
+    assert.equal(await action(page, 'Barkeeper eingestellt').isDisabled(), true)
+    assert.equal(hired.duelBalance, seeded.duelBalance)
+    assert.equal(hired.guestBalance, seeded.guestBalance)
+    assert.deepEqual(hired.history, seeded.history)
+
+    // Two shifts on the street earn the bartender 40 chips into the vault.
+    await page.keyboard.press('Escape')
+    await dialog(page).waitFor({ state: 'hidden' })
+    await target(page, 'exit').press('Enter')
+    await area(page, 'street', 'text').waitFor()
+    const before = barOf(hired)
+    await page.evaluate(() => window.qaShiftTick())
+    await page.evaluate(() => window.qaShiftTick())
+    state = await saved(page)
+    assert.equal(barOf(state).vault, before.vault + 4000)
+    assert.equal(barOf(state).lastNet, 4000)
+    assert.equal(barOf(state).guests, before.guests + 1)
+  } finally {
+    await app.close()
+  }
+
+  const relaunch = await _electron.launch({ executablePath: EXE, args })
+  try {
+    const page = await relaunch.firstWindow()
+    watch(page, remote, errors)
+    await relaunch.context().setOffline(true)
+    await controlShiftTicks(page)
+    await area(page, 'street', 'text').waitFor()
+    const restored = await saved(page)
+    assert.equal(restored.revision, hired.revision + 2)
+    assert.equal(barOf(restored).staff.length, 1)
+    assert.ok(restored.plots.some(({ id, venueId }) => id === 'plot-09' && venueId === 'bar-09'))
+    assert.equal(restored.balance, hired.balance)
+    await target(page, 'plot-09').press('Enter')
+    await area(page, 'bar', 'text').waitFor()
+    await target(page, 'bar-till').press('Enter')
+    assert.equal(await dialog(page).locator('h2').textContent(), 'Kasse & Team')
+    assert.equal(await action(page, 'Barkeeper eingestellt').isDisabled(), true)
+  } finally {
+    await relaunch.close()
   }
   assert.deepEqual(remote, [])
   assert.deepEqual(errors, [])

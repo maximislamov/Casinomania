@@ -7,7 +7,7 @@ const source = resolve(__dirname, '../../prototypes/lucky8-web')
 const target = join(__dirname, 'renderer', 'shared')
 const files = [
   'vendor/three.min.js', 'assets/three-license.txt', 'tycoon.js',
-  'domain/save.js', 'domain/property.js', 'domain/operations.js', 'domain/shifts.js',
+  'domain/save.js', 'domain/bar.js', 'domain/property.js', 'domain/operations.js', 'domain/shifts.js',
   'domain/clock.js',
   'domain/duels.js',
   'world.js', 'world.css', 'games/bounce.js', 'games/bounce.css',

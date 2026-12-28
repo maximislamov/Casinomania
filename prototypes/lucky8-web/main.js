@@ -46,6 +46,7 @@ const property = window.Lucky8Property
 const operations = window.Lucky8Operations
 const shifts = window.Lucky8Shifts
 const clock = window.Lucky8Clock
+const bar = window.Lucky8Bar
 const START_CHIPS = 1000000 // Existing wallet uses hundredths of a chip.
 const isGame = (id) => Object.hasOwn(catalog, id)
 const storage = {
@@ -544,6 +545,9 @@ function dispatch(command) {
   if (command?.type === 'bed') {
     return clock.buyBed(worldSave, command, (next) => save({ ...state, balance: next.balance }, next))
   }
+  if (bar.handles(command)) {
+    return bar.dispatch(worldSave, command, (next) => save({ ...state, balance: next.balance }, next))
+  }
   return property.dispatch(worldSave, command, (updates, buildReceipt) =>
     save({ ...state, ...updates }, { ...worldSave, buildReceipt }))
 }
@@ -556,13 +560,15 @@ function showWorld(focusTarget) {
     })),
     tycoon,
     clock: true,
+    bar: true,
     focusTarget,
     read: () => ({ balance: state.balance, tycoon: state.tycoon }),
     readWorld() {
-      const offers = property.offers(worldSave)
+      const offers = [...property.offers(worldSave), ...bar.offers(worldSave)]
       return {
         ...saveDomain.readWorld(worldSave),
         clock: clock.normalize(worldSave.clock),
+        bar: bar.read(worldSave),
         offers: saveBlocked ? offers.map((offer) => offer.reason === 'PLOT_OCCUPIED' ? offer
           : { ...offer, enabled: false, reason: 'SAVE_BLOCKED' }) : offers,
       }
@@ -589,7 +595,7 @@ function showWorld(focusTarget) {
           commandId: `legacy-collect-${worldSave.revision}`,
           expectedRevision: worldSave.revision,
           type: 'collect',
-          payload: { venueId: saveDomain.LEGACY_VENUE },
+          payload: { venueId: action.venueId ?? saveDomain.LEGACY_VENUE },
         })
         if (result.ok) {
           sound('win')

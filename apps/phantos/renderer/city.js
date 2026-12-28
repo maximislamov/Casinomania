@@ -7,6 +7,7 @@
   const operations = window.Lucky8Operations
   const shifts = window.Lucky8Shifts
   const clock = window.Lucky8Clock
+  const bar = window.Lucky8Bar
   const isDuel = (id) => id === 'coin' || id === 'duel' || id === 'gold' || id === 'blitz'
   const isGame = (id) => id === 'slots' || id === 'dice' || id === 'plinko' || id === 'roulette' || isDuel(id)
   const diceChoices = Object.freeze(['Sicher', 'Duo', 'Risiko'])
@@ -59,6 +60,9 @@
       if (command?.type === 'bed') {
         return clock.buyBed(world, command, persistWorld)
       }
+      if (bar.handles(command)) {
+        return bar.dispatch(world, command, persistWorld)
+      }
       if (command?.type === 'collect') {
         return operations.collect(world, command, persistWorld)
       }
@@ -72,7 +76,7 @@
       if (action.type === 'collect') {
         const result = dispatch({
           type: 'collect', commandId: Array.from(crypto.getRandomValues(new Uint32Array(4))).join('-'),
-          expectedRevision: world.revision, payload: { venueId: saves.LEGACY_VENUE },
+          expectedRevision: world.revision, payload: { venueId: action.venueId ?? saves.LEGACY_VENUE },
         })
         if (result.ok) return null
         return result.error === 'EMPTY_VAULT' ? 'Kein Guthaben im Tresor.' : 'Die Aktion wurde nicht gespeichert.'
@@ -132,10 +136,11 @@
     return {
       blocked, read, dispatch, act, settle, shift, canRestartGuest, restartGuest, settleDuel, topUpDuel,
       readWorld() {
-        const offers = property.offers(world)
+        const offers = [...property.offers(world), ...bar.offers(world)]
         return {
           ...saves.readWorld(world),
           clock: clock.normalize(world.clock),
+          bar: bar.read(world),
           offers: blocked ? offers.map((offer) => offer.reason === 'PLOT_OCCUPIED' ? offer
             : { ...offer, enabled: false, reason: 'SAVE_BLOCKED' }) : offers,
         }

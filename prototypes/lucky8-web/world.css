@@ -338,6 +338,7 @@
 }
 
 #lucky-world .world-interact[aria-disabled='true'],
+#lucky-world .world-action[aria-disabled='true'],
 #lucky-world .world-action:disabled {
   border-color: #8c806b8c;
   background: #283439;
@@ -533,6 +534,13 @@
   margin-top: 12px;
   color: var(--world-text);
   font-size: 0.85rem;
+  font-weight: 800;
+}
+
+#lucky-world dialog.world-panel .world-panel-order {
+  margin-top: 10px;
+  color: var(--world-gold);
+  font-size: 1.02rem;
   font-weight: 800;
 }
 

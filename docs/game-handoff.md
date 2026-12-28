@@ -19,6 +19,11 @@ Es gibt Touch-Steuerung und eine direkte Textnavigation, falls WebGL ausfaellt.
 - Besuche schalten mehr Stellplaetze frei: Betreiber hat drei, Direktor ab 20
   Besuchen fuenf und CEO ab 60 Besuchen acht. Lucky 7 und Dice sind von Anfang an
   baubar, Plinko ab Direktor. Position beim Minispiel-Wechsel bleibt erhalten.
+- Auf Grundstueck 09 westlich von Club 08 steht die Bar 09 fuer 30.000 Chips
+  einmalig: Gaeste bestellen Getraenke, die du kostenlos an der Theke
+  servierst; jede richtige Bestellung bringt 50 Chips in den Tresor, den die
+  Kasse abholt. Fuer 5.000 Chips stellt sie einen Barkeeper ein, der auch
+  waehrend deiner Abwesenheit Getraenke serviert.
 
 ## Technische Landkarte
 

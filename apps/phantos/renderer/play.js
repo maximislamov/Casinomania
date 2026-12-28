@@ -224,6 +224,7 @@
       games: stations.map((game) => ({ ...game, usesDuelChips: isDuel(game.id) })),
       focusTarget: returnTarget,
       clock: true,
+      bar: true,
       play: showGame,
     })
     returnTarget = undefined

@@ -31,6 +31,12 @@ test('offline lobby keeps recommendations and filters usable across content chan
         return getContext.call(this, kind, ...args)
       }
     })
+    // Keep the city clock from saving while a slow machine works through the controls.
+    await page.addInitScript(() => {
+      const schedule = window.setInterval
+      window.setInterval = (callback, delay, ...args) => delay === window.Lucky8Tycoon?.SHIFT_MS
+        ? 0 : schedule.call(window, callback, delay, ...args)
+    })
     await page.goto(url)
     const button = name => page.getByRole('button', { name, exact: true })
     const holdEnter = async () => {
