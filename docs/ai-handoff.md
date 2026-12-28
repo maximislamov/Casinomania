@@ -11,10 +11,10 @@ kein Echtgeld. Duellchips finanzieren weder Bau noch Automaten oder Personal.
 | Stand | Wo und wofuer |
 | --- | --- |
 | Akzeptierte Basis | [`origin/main` beim Uebergabestand `a23bab9`](https://github.com/maximislamov/Casinomania/commit/a23bab921ce5cf045c32436e5c5c7e83b34c1680). Vor einem neuen Task `git fetch origin` und eine eigene Branch vom dann aktuellen `origin/main` anlegen. |
-| **Hier weiterarbeiten:** gemeinsamer Teststand | [Entwurf #125](https://github.com/maximislamov/Casinomania/pull/125), Branch `devin/casino-mania-integration`, Commit `63c80fa`. Vereint Windows, Tag und Nacht (#124) mit den Browser-Fixes #90 bis #121. 103/103 Browser-/Modelltests und 28/28 Windows-Tests gruen; Gegencheck CM-O98 steht aus. Kein Ersatz fuer die Einzel-Reviews, nicht ohne Freigabe mergen. |
+| **Hier weiterarbeiten:** neuester gemeinsamer Stand | [Entwurf #127](https://github.com/maximislamov/Casinomania/pull/127), Branch `devin/casino-mania-bar`, Commit `0348bbe`. Enthaelt Windows und Browser mit Tag/Nacht, Bett in Club 08 ([#126](https://github.com/maximislamov/Casinomania/pull/126), CM-O99 gruen) und Bar 09, aufgebaut auf dem gemeinsamen Teststand [#125](https://github.com/maximislamov/Casinomania/pull/125) (CM-O98 gruen). 109/109 Browser-/Modelltests und 31/31 Windows-Tests gruen; Gegencheck CM-O100 steht aus. Nicht ohne Freigabe mergen. |
 | Frueherer Browser-Stand | [`devin/casino-mania-handoff-browser`](https://github.com/maximislamov/Casinomania/tree/devin/casino-mania-handoff-browser). Dieser Quell-Snapshot sichert die bisher nur lokal getestete Kombination, nicht eine Merge-Vorlage. Die Einzel-PRs bleiben die Referenz fuer Diffs und Reviews. Der Snapshot enthaelt nicht jeden Test aus allen Einzel-PRs. |
-| Neuester Windows-Stand | [Entwurf #123](https://github.com/maximislamov/Casinomania/pull/123), Commit `94a50a57e9e50ae2c9a708aa12e19a4b45c50e5c`, gestapelt auf [#122](https://github.com/maximislamov/Casinomania/pull/122) und [#87](https://github.com/maximislamov/Casinomania/pull/87). Enthaelt vier Offline-Duelle gegen Bots, Fehlbetraege in Club 08 sowie Tag, Nacht und Schlafecken. Spielquellen unter `apps/phantos` und `prototypes/lucky8-web`; Bauweg wie in [#89](https://github.com/maximislamov/Casinomania/pull/89), aber mit diesem Commit. Kein Release oder Installer. |
-| Neueste Einzelaufgabe | [Entwurf #124](https://github.com/maximislamov/Casinomania/pull/124), Commit `71f91189eec937569ed70f2b992219a9fcdfa6fc`, auf #123: dieselbe Uhr in der Offline-Browserfassung. Diese Linie enthaelt die Browser-PRs #90 bis #117 nicht; der Browser-Pruefbranch oben enthaelt dafuer Tag und Nacht nicht. |
+| Frueherer Windows-Stand | [Entwurf #123](https://github.com/maximislamov/Casinomania/pull/123), Commit `94a50a57e9e50ae2c9a708aa12e19a4b45c50e5c`, gestapelt auf [#122](https://github.com/maximislamov/Casinomania/pull/122) und [#87](https://github.com/maximislamov/Casinomania/pull/87). Enthaelt vier Offline-Duelle gegen Bots, Fehlbetraege in Club 08 sowie Tag, Nacht und Schlafecken. Spielquellen unter `apps/phantos` und `prototypes/lucky8-web`; Bauweg wie in [#89](https://github.com/maximislamov/Casinomania/pull/89), aber mit diesem Commit. Kein Release oder Installer. |
+| Fruehere Einzelaufgabe | [Entwurf #124](https://github.com/maximislamov/Casinomania/pull/124), Commit `71f91189eec937569ed70f2b992219a9fcdfa6fc`, auf #123: dieselbe Uhr in der Offline-Browserfassung. Diese Linie enthaelt die Browser-PRs #90 bis #117 nicht; der Browser-Pruefbranch oben enthaelt dafuer Tag und Nacht nicht. |
 
 Nicht direkt in `main` pushen oder ohne Freigabe mergen. Neue Tasks getrennt
 in Branches/PRs bearbeiten und Tests, Grenzen und Abhaengigkeiten dort
@@ -120,7 +120,7 @@ Die HTML-Datei liegt unter `prototypes/lucky8-web/dist/Lucky8-3D.html`. Nicht
 versionieren. Die Browser-Faelle verwenden isolierte Kontexte bzw. ein eigenes
 Wegwerfprofil; sie erfassen HTTP(S), WebSocket-Versuche und Seitenfehler.
 Windows nach [#89](https://github.com/maximislamov/Casinomania/pull/89) aus
-dem oben genannten #123-Commit bauen, nicht aus dem dort gepinnten #87. Beim Start immer ein neues
+dem oben genannten #127-Commit bauen, nicht aus dem dort gepinnten #87. Beim Start immer ein neues
 `--user-data-dir` fuer Tests setzen. Den normalen Starter, Waechter und
 Spielstand nicht fuer QA verwenden. Lokale Profile, Zugangsdaten,
 Chatverlaeufe, Arbeitskopien und generierte Pakete sind nicht Teil der Uebergabe.
@@ -135,11 +135,13 @@ Chatverlaeufe, Arbeitskopien und generierte Pakete sind nicht Teil der Uebergabe
    Bestaetigung, Preis nach Einstellung in zweitem Tab, Teamlimit, Fokus und
    Speicher-Retry sind getestet; CM-O94 unabhaengig gruen.
    Gehaltenes Enter beim Einstellen schuetzt separat [#90](https://github.com/maximislamov/Casinomania/pull/90).
-3. CM-O98 auswerten: Ergebnis steht als Kommentar an [#125](https://github.com/maximislamov/Casinomania/pull/125).
-4. Bett in eigenen Gebaeuden ([#8](https://github.com/maximislamov/Casinomania/issues/8), [#9](https://github.com/maximislamov/Casinomania/issues/9)): Maxim
-   moechte spaeter dort schlafen, das Bett muss freigeschaltet werden. Preis
-   oder Bedingung ist noch offen; nicht erfinden. Danach `SLEEP_PLACES` und
-   die Besitzpruefung in `domain/clock.js` erweitern.
+3. CM-O100 auswerten: Ergebnis kommt als Kommentar an [#127](https://github.com/maximislamov/Casinomania/pull/127).
+4. Bett und Bar sind umgesetzt. Maxims Regeln: Bett in Club 08 einmalig
+   5.000 Spielchips, Strassenecken gratis. Bar 30.000 Spielchips mit eigenem
+   Tresor; ein Gast bestellt eines von drei Getraenken, richtig 50 Chips,
+   falsch 0; Barkeeper einmalig 5.000, halb so schnell, behaelt ein Fuenftel.
+   Regeln in `domain/clock.js` und `domain/bar.js`. Weitere Betriebe nicht
+   erfinden, sondern Maxim fragen.
 5. Noch aenderbare Annahmen: Es bleibt Nacht, bis die Figur schlaeft, und
    Schichten laufen nachts weiter. Ueberfaelle ([#10](https://github.com/maximislamov/Casinomania/issues/10)) sind weder
    umgesetzt noch mit Regeln freigegeben.
