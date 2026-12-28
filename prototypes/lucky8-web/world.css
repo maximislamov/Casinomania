@@ -50,6 +50,9 @@
   color: var(--world-muted);
   font-size: 0.91rem;
 }
+#lucky-world .world-view-mode {
+  margin-top: 8px;
+}
 
 #lucky-world .world-wallet {
   display: flex;
@@ -335,6 +338,7 @@
 }
 
 #lucky-world .world-interact[aria-disabled='true'],
+#lucky-world .world-action[aria-disabled='true'],
 #lucky-world .world-action:disabled {
   border-color: #8c806b8c;
   background: #283439;
@@ -533,6 +537,13 @@
   font-weight: 800;
 }
 
+#lucky-world dialog.world-panel .world-panel-order {
+  margin-top: 10px;
+  color: var(--world-gold);
+  font-size: 1.02rem;
+  font-weight: 800;
+}
+
 #lucky-world .world-panel-actions {
   display: grid;
   gap: 7px;
@@ -545,7 +556,15 @@
   color: var(--world-text);
 }
 
-#lucky-world .world-panel-hint {
+#lucky-world .world-clock {
+  margin: 5px 0 0;
+  color: var(--world-muted);
+  font-size: 0.82rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+
+#lucky-world .world-panel-hint:not(:empty) {
   margin-top: 9px;
 }
 
@@ -778,6 +797,17 @@
     grid-template-columns: minmax(0, 1fr);
     gap: 7px;
     padding: 10px;
+  }
+}
+
+@media (max-width: 320px) {
+  #lucky-world .world-command {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  #lucky-world .world-controls {
+    border-right: 0;
+    border-bottom: 1px solid var(--world-line);
   }
 }
 
