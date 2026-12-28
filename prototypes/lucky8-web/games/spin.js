@@ -41,7 +41,7 @@
     ctx.closePath();
   }
 
-  function makeCanvasRenderer(canvas, heightForWidth, render) {
+  function makeCanvasRenderer(canvas, heightForWidth, render, minWidth = 260) {
     var ctx = canvas.getContext('2d');
     var size = { w: 300, h: 200, dpr: 1 };
     var destroyed = false;
@@ -50,7 +50,7 @@
       if (destroyed) return;
       var rect = canvas.getBoundingClientRect();
       var parentWidth = canvas.parentElement ? canvas.parentElement.clientWidth : 0;
-      var w = Math.max(260, Math.round(rect.width || parentWidth || 300));
+      var w = Math.max(minWidth, Math.round(rect.width || parentWidth || 300));
       var h = Math.round(heightForWidth(w));
       var dpr = Math.min(2, window.devicePixelRatio || 1);
       canvas.style.height = h + 'px';
@@ -150,6 +150,8 @@
     var settledNumber = null;
     var raf = 0;
     var renderer;
+    var reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+    var startPose;
 
     function selectionLabel() {
       if (selection.type === 'color') return selection.value === 'red' ? 'Rot' : 'Schwarz';
@@ -201,6 +203,9 @@
       var rim = radius * 0.98;
       var pocketOuter = radius * 0.82;
       var pocketInner = radius * 0.535;
+      var still = running && reducedMotion.matches ? startPose : null;
+      var rotation = still ? still.rotation : wheelRotation;
+      var visibleBall = still ? still.ball : ball;
 
       ctx.clearRect(0, 0, w, h);
 
@@ -239,7 +244,7 @@
 
       for (var i = 0; i < 37; i += 1) {
         var number = WHEEL_ORDER[i];
-        var a0 = wheelRotation + i * SEGMENT - Math.PI / 2;
+        var a0 = rotation + i * SEGMENT - Math.PI / 2;
         var a1 = a0 + SEGMENT;
         var isRed = !!RED_NUMBERS[number];
         var fill = number === 0 ? '#079a68' : isRed ? '#d91f52' : '#17192b';
@@ -284,7 +289,7 @@
       ctx.stroke();
 
       for (var spoke = 0; spoke < 4; spoke += 1) {
-        var sa = wheelRotation * 0.35 + spoke * Math.PI / 2 + Math.PI / 4;
+        var sa = rotation * 0.35 + spoke * Math.PI / 2 + Math.PI / 4;
         ctx.save();
         ctx.translate(cx, cy);
         ctx.rotate(sa);
@@ -333,9 +338,9 @@
       ctx.fill();
       ctx.restore();
 
-      var ballRadius = radius * ball.radiusRatio;
-      var bx = cx + Math.cos(ball.angle) * ballRadius;
-      var by = cy + Math.sin(ball.angle) * ballRadius;
+      var ballRadius = radius * visibleBall.radiusRatio;
+      var bx = cx + Math.cos(visibleBall.angle) * ballRadius;
+      var by = cy + Math.sin(visibleBall.angle) * ballRadius;
       var br = Math.max(3.5, radius * 0.043);
       ctx.save();
       ctx.shadowColor = 'rgba(0,0,0,0.7)';
@@ -352,7 +357,7 @@
       ctx.restore();
     }
 
-    renderer = makeCanvasRenderer(canvas, rouletteHeight, drawWheel);
+    renderer = makeCanvasRenderer(canvas, rouletteHeight, drawWheel, 1);
     updateControls();
 
     function lockControls(lock) {
@@ -370,15 +375,11 @@
       return selection.value === 'even' ? number % 2 === 0 : number % 2 === 1;
     }
 
-    function completeSpin(number) {
+    function completeSpin(number, multiplier, label) {
       if (finished) return;
       finished = true;
       running = false;
       settledNumber = number;
-      var win = hasWon(number);
-      var multiplier = win ? (selection.type === 'number' ? 36 : 2) : 0;
-      var color = number === 0 ? 'Grün' : RED_NUMBERS[number] ? 'Rot' : 'Schwarz';
-      var label = number + ' ' + color;
       badge.textContent = label;
       badge.classList.remove('spin-badge-show');
       void badge.offsetWidth;
@@ -407,6 +408,13 @@
 
       var wager = api.start();
       if (!wager) return;
+      startPose = { rotation: startRotation, ball: { angle: startAngle, radiusRatio: startRadius } };
+
+      var win = hasWon(outcome);
+      var multiplier = win ? (selection.type === 'number' ? 36 : 2) : 0;
+      var color = outcome === 0 ? 'Grün' : RED_NUMBERS[outcome] ? 'Rot' : 'Schwarz';
+      var label = outcome + ' ' + color;
+      if (api.commit && !api.commit(multiplier, label)) return;
 
       running = true;
       finished = false;
@@ -448,7 +456,7 @@
           wheelRotation = mod(endRotation, TAU);
           ball.angle = mod(finalAngleAbsolute, TAU);
           ball.radiusRatio = 0.705;
-          completeSpin(outcome);
+          completeSpin(outcome, multiplier, label);
         }
       }
 
@@ -462,6 +470,7 @@
       if (raf) cancelAnimationFrame(raf);
       running = false;
       if (renderer) renderer.destroy();
+      root.replaceChildren();
     };
   }
 
@@ -808,8 +817,9 @@
     var renderer;
     var flashUntil = 0;
     var winFlash = false;
+    var reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 
-    function drawReel(ctx, reel, x, y, w, h, now) {
+    function drawReel(ctx, reel, x, y, w, h, now, reduce) {
       var frameGradient = ctx.createLinearGradient(x, y, x, y + h);
       frameGradient.addColorStop(0, '#f0c65f');
       frameGradient.addColorStop(0.45, '#71401d');
@@ -833,8 +843,9 @@
       var stripLength = reel.strip.length;
       var symbolHeight = h / 2.62;
       var centerY = y + h / 2;
-      var centerIndex = Math.floor(reel.pos);
-      var fraction = reel.pos - centerIndex;
+      var position = reduce && running ? reel.startPos : reel.pos;
+      var centerIndex = Math.floor(position);
+      var fraction = position - centerIndex;
       var symbolSize = Math.min(symbolHeight * 0.86, w * 0.52);
 
       for (var row = -2; row <= 2; row += 1) {
@@ -842,14 +853,14 @@
         var yy = centerY + (row - fraction) * symbolHeight;
         if (yy < y - symbolHeight || yy > y + h + symbolHeight) continue;
         var scale = 1;
-        if (reel.done && now - reel.doneAt < 190) {
+        if (!reduce && reel.done && now - reel.doneAt < 190) {
           var bt = (now - reel.doneAt) / 190;
           scale = 1 + Math.sin(bt * Math.PI) * 0.1;
         }
         drawSymbol(ctx, reel.strip[index], x + w / 2, yy, symbolSize, scale);
       }
 
-      if (!reel.done) {
+      if (!reduce && !reel.done) {
         var blur = ctx.createLinearGradient(x, y, x, y + h);
         blur.addColorStop(0, 'rgba(255,255,255,0.34)');
         blur.addColorStop(0.5, 'rgba(255,255,255,0.03)');
@@ -887,6 +898,8 @@
       var w = renderer.size.w;
       var h = renderer.size.h;
       var now = performance.now();
+      var reduce = reducedMotion.matches;
+      var flashing = !reduce && winFlash && now < flashUntil;
       ctx.clearRect(0, 0, w, h);
 
       var glow = ctx.createRadialGradient(w / 2, h * 0.5, 10, w / 2, h * 0.5, w * 0.55);
@@ -912,7 +925,7 @@
       ctx.fillStyle = bodyGradient;
       ctx.fill();
       ctx.restore();
-      ctx.strokeStyle = winFlash && now < flashUntil ? '#baff39' : 'rgba(255,92,214,0.56)';
+      ctx.strokeStyle = flashing ? '#baff39' : 'rgba(255,92,214,0.56)';
       ctx.lineWidth = Math.max(1.5, h * 0.008);
       roundedRect(ctx, bodyX + 1, bodyY + 1, bodyW - 2, bodyH - 2, Math.min(25, h * 0.085));
       ctx.stroke();
@@ -921,7 +934,7 @@
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.font = '900 ' + Math.max(22, h * 0.13) + 'px Barlow, Arial, sans-serif';
-      ctx.shadowColor = winFlash && now < flashUntil ? '#baff39' : '#ff5cd6';
+      ctx.shadowColor = flashing ? '#baff39' : '#ff5cd6';
       ctx.shadowBlur = 16;
       ctx.lineWidth = Math.max(2, h * 0.012);
       ctx.strokeStyle = '#341044';
@@ -940,12 +953,12 @@
       var reelH = h * 0.59;
       var reelW = (w - margin * 2 - gap * 2) / 3;
       for (var i = 0; i < 3; i += 1) {
-        drawReel(ctx, reels[i], margin + i * (reelW + gap), reelY, reelW, reelH, now);
+        drawReel(ctx, reels[i], margin + i * (reelW + gap), reelY, reelW, reelH, now, reduce);
       }
 
       var payY = reelY + reelH / 2;
       ctx.save();
-      ctx.strokeStyle = winFlash && now < flashUntil ? '#baff39' : 'rgba(186,255,57,0.62)';
+      ctx.strokeStyle = flashing ? '#baff39' : 'rgba(186,255,57,0.62)';
       ctx.lineWidth = Math.max(1.5, h * 0.007);
       ctx.shadowColor = '#baff39';
       ctx.shadowBlur = 8;
@@ -973,7 +986,7 @@
       for (var bulb = 0; bulb < 9; bulb += 1) {
         var bx = bodyX + bodyW * (0.13 + bulb * 0.0925);
         var by = bodyY + bodyH * 0.925;
-        var on = (bulb + Math.floor(now / 280)) % 2 === 0;
+        var on = (bulb + (reduce ? 0 : Math.floor(now / 280))) % 2 === 0;
         ctx.fillStyle = on ? '#baff39' : '#ff5cd6';
         ctx.shadowColor = ctx.fillStyle;
         ctx.shadowBlur = on ? 8 : 4;
@@ -983,7 +996,7 @@
         ctx.shadowBlur = 0;
       }
 
-      if (winFlash && now < flashUntil) {
+      if (flashing) {
         renderer.renderSoon = true;
       }
     }
@@ -1066,7 +1079,7 @@
       button.disabled = true;
       button.textContent = 'Läuft …';
       status.classList.remove('spin-status-win');
-      status.textContent = 'Walzen laufen …';
+      status.textContent = reducedMotion.matches ? 'Runde läuft …' : 'Walzen laufen …';
 
       var startTime = 0;
       reels.forEach(function (reel, index) {
