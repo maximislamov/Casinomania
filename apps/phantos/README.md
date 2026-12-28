@@ -17,8 +17,9 @@ so restarting does not charge it twice. NPC shifts run in the visible app at
 the browser prototype's cadence; each casino has its own vault, and Club 08
 profits are collected at its office. A day lasts 15 active minutes; at night you
 sleep in one of two street corners and wake up the next morning. Time stands
-still while the window is minimized. There is no bed in your own buildings,
-raid system, second business, or installer yet. If the active save cannot be read, the
+still while the window is minimized. Club 08's office offers a one-time bed purchase for 5,000 fictional chips.
+Once bought, you can sleep there at night instead. There is no raid system,
+second business, or installer yet. If the active save cannot be read, the
 city warns at startup, disables construction and betting, and does not
 overwrite the existing save.
 

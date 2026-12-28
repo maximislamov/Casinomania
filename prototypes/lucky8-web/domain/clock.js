@@ -77,5 +77,5 @@
     return { ok: true, revision: world.revision + 1, events: [{ kind: 'bed', venueId }], error: null }
   }
 
-  window.Lucky8Clock = Object.freeze({ BED_PRICE, normalize, step, sleep, buyBed })
+  window.Lucky8Clock = Object.freeze({ DAY_MS, BED_PRICE, normalize, step, sleep, buyBed })
 })()

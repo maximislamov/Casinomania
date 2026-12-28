@@ -29,6 +29,138 @@ async function offlineContext(browser, errors, remote, blockWebGL = true) {
   return context
 }
 
+test('Club 08 unlocks an indoor bed once and remembers it after reload', async () => {
+  const browser = await chromium.launch({ channel: 'chrome', chromiumSandbox: true })
+  try {
+    const errors = []
+    const remote = []
+    const context = await offlineContext(browser, errors, remote)
+    const city = await context.newPage()
+    city.on('pageerror', error => errors.push(error.message))
+    await city.clock.install()
+    await city.clock.pauseAt(new Date(Date.now() + 10_000))
+    await city.addInitScript(() => {
+      if (!localStorage.getItem('lucky8.v2')) {
+        localStorage.setItem('lucky8.v1', JSON.stringify({
+          balance: 499999, duelBalance: 2000000, guestBalance: 3000000,
+          tycoon: { owned: true },
+        }))
+      }
+    })
+    await city.goto(url)
+    const raw = () => city.evaluate(() => localStorage.getItem('lucky8.v2'))
+    const target = key => city.locator(`.world-fallback [data-world-target="${key}"]`)
+    const button = name => city.getByRole('button', { name, exact: true })
+    const panel = city.locator('.world-panel[open]')
+
+    // An owned Club 08 at night: the office offers the bed, 4,999.99 cannot pay.
+    await city.evaluate(() => {
+      const key = 'lucky8.v2'
+      const save = JSON.parse(localStorage.getItem(key))
+      save.clock = { day: 1, elapsedMs: 900000 }
+      save.revision++
+      localStorage.setItem(key, JSON.stringify(save))
+      window.dispatchEvent(new StorageEvent('storage', { key }))
+    })
+    assert.equal(await city.locator('.world-clock').textContent(), 'Tag 1 · 22:00 Uhr · Nacht')
+    const seeded = await raw()
+    await target('plot-08').press('Enter')
+    assert.equal(await target('bed').count(), 0)
+    await target('office').press('Enter')
+    await button('Bett kaufen').press('Enter')
+    const buy = button('Bett kaufen · 5.000 Chips')
+    assert.equal(await buy.isDisabled(), true)
+    assert.match(await city.locator('.world-panel-hint').textContent(), /0,01 Chips/)
+    assert.equal(await raw(), seeded, 'A locked offer never writes')
+
+    // Exactly 5,000 chips enables the confirmation; the first write is forced to fail.
+    await city.evaluate(() => {
+      const key = 'lucky8.v2'
+      const save = JSON.parse(localStorage.getItem(key))
+      save.balance = 500000
+      save.revision++
+      localStorage.setItem(key, JSON.stringify(save))
+      window.dispatchEvent(new StorageEvent('storage', { key }))
+      const setItem = Storage.prototype.setItem
+      window.qaRejectBed = true
+      window.qaBedWrites = 0
+      Storage.prototype.setItem = function (name, value) {
+        if (name === key) {
+          window.qaBedWrites++
+          if (window.qaRejectBed) throw new DOMException('test quota', 'QuotaExceededError')
+        }
+        return setItem.call(this, name, value)
+      }
+    })
+    assert.equal(await buy.isEnabled(), true)
+    const before = await raw()
+    await buy.press('Enter')
+    assert.equal(await raw(), before)
+    assert.equal(await city.evaluate(() => window.qaBedWrites), 1)
+    assert.match(await city.locator('.world-panel-feedback').textContent(), /nicht gespeichert/)
+    await city.evaluate(() => { window.qaRejectBed = false })
+    await buy.focus()
+    await city.keyboard.down('Enter')
+    try {
+      await city.keyboard.down('Enter')
+    } finally {
+      await city.keyboard.up('Enter')
+    }
+    const purchased = JSON.parse(await raw())
+    const previous = JSON.parse(before)
+    assert.deepEqual(purchased, {
+      ...previous, revision: previous.revision + 1, balance: 0,
+      venues: previous.venues.map(venue => venue.id === 'club-08' ? { ...venue, bed: true } : venue),
+    })
+    assert.equal(await city.evaluate(() => window.qaBedWrites), 2)
+
+    // The office now lists the owned bed and keeps doing so after a reopen.
+    if (await panel.count() === 0) await target('office').press('Enter')
+    assert.equal(await panel.locator('h2').textContent(), 'Büro')
+    const owned = button('Bett vorhanden')
+    assert.equal(await owned.isDisabled(), true)
+    await city.keyboard.press('Escape')
+    await panel.waitFor({ state: 'hidden' })
+    await target('office').press('Enter')
+    assert.equal(await owned.isDisabled(), true)
+    await city.keyboard.press('Escape')
+    await panel.waitFor({ state: 'hidden' })
+
+    // Held Enter on the bed's text target sleeps exactly once until morning.
+    const bed = target('bed')
+    assert.equal(await bed.textContent(), 'Hier schlafen')
+    await bed.focus()
+    await city.keyboard.down('Enter')
+    try {
+      await city.keyboard.down('Enter')
+    } finally {
+      await city.keyboard.up('Enter')
+    }
+    const morning = JSON.parse(await raw())
+    assert.deepEqual(morning, { ...purchased, revision: purchased.revision + 1,
+      clock: { day: 2, phase: 'day', elapsedMs: 0, canSleep: false } })
+    assert.equal(morning.duelBalance, purchased.duelBalance)
+    assert.equal(morning.guestBalance, purchased.guestBalance)
+    assert.deepEqual(morning.history, purchased.history)
+    assert.equal(await city.locator('.world-clock').textContent(), 'Tag 2 · 06:00 Uhr')
+    assert.equal(await city.locator('.world-feedback').textContent(), 'Guten Morgen! Tag 2 beginnt.')
+    assert.equal(await target('bed').count(), 0, 'Sleeping is unavailable during the day')
+
+    // A reload proves the saved bed and the new day.
+    await city.reload()
+    assert.deepEqual(JSON.parse(await raw()), morning)
+    assert.equal(await city.locator('.world-clock').textContent(), 'Tag 2 · 06:00 Uhr')
+    await target('plot-08').press('Enter')
+    assert.equal(await target('bed').count(), 0, 'The saved bed stays locked while it is day')
+    await target('office').press('Enter')
+    assert.equal(await owned.isDisabled(), true)
+    assert.deepEqual(errors, [])
+    assert.deepEqual(remote, [])
+  } finally {
+    await browser.close()
+  }
+})
+
 test('offline day and night run on the fifteen-minute clock in the browser', async () => {
   const browser = await chromium.launch({ channel: 'chrome', chromiumSandbox: true })
   try {

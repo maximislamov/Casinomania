@@ -6,9 +6,9 @@ const { join } = require('node:path')
 const { test } = require('node:test')
 const vm = require('node:vm')
 
-const sandbox = vm.createContext({ window: {} })
+const sandbox = vm.createContext({ window: { Lucky8Save: { LEGACY_VENUE: 'club-08' } } })
 vm.runInContext(readFileSync(join(__dirname, '..', 'domain/clock.js'), 'utf8'), sandbox, { filename: 'domain/clock.js' })
-const { DAY_MS, normalize, step, sleep } = sandbox.window.Lucky8Clock
+const { DAY_MS, normalize, step, sleep, buyBed } = sandbox.window.Lucky8Clock
 const TICK = 3500
 const json = (value) => JSON.parse(JSON.stringify(value))
 
@@ -114,4 +114,48 @@ test('sleep validates the command and keeps the world on a failed write', () => 
     () => false)
   assert.deepEqual(json(result), { ok: false, revision: 4, events: [], error: 'SAVE_FAILED' })
   assert.equal(normalize(current.clock).phase, 'night')
+})
+
+test('the Club 08 bed sells once for its full price and sleeps to the next morning', () => {
+  const current = { ...world({ day: 1, elapsedMs: DAY_MS }), balance: 500000,
+    plots: [{ id: 'plot-08', venueId: 'club-08' }],
+    venues: [{ id: 'club-08', plotId: 'plot-08' }] }
+  const purchase = { commandId: 'buy-bed', expectedRevision: 4, type: 'bed', payload: { venueId: 'club-08' } }
+  const rest = { commandId: 'sleep-bed', expectedRevision: 4, type: 'sleep', payload: { placeId: 'bed:club-08' } }
+
+  const short = { ...current, balance: 499999 }
+  assert.deepEqual(json(buyBed(short, purchase, () => { throw new Error('unexpected commit') })),
+    { ok: false, revision: 4, events: [], error: 'INSUFFICIENT_FUNDS' })
+  assert.deepEqual(json(sleep(current, rest, () => { throw new Error('unexpected commit') })),
+    { ok: false, revision: 4, events: [], error: 'INVALID_PLACE' })
+  assert.deepEqual(json(buyBed(current, purchase, () => false)),
+    { ok: false, revision: 4, events: [], error: 'SAVE_FAILED' })
+
+  const before = json(current)
+  let committed = null
+  const result = buyBed(current, purchase, (next) => { committed = next; return true })
+  assert.equal(result.ok, true)
+  assert.equal(result.revision, 5)
+  assert.deepEqual(json(result.events), [{ kind: 'bed', venueId: 'club-08' }])
+  assert.equal(committed.balance, 0)
+  assert.equal(committed.venues[0].bed, true)
+  assert.equal(committed.duelBalance, current.duelBalance)
+  assert.deepEqual(json(committed.plots), json(current.plots))
+  assert.deepEqual(json(current), before)
+
+  const updated = { ...committed, revision: result.revision }
+  assert.deepEqual(json(buyBed(updated, { ...purchase, expectedRevision: result.revision },
+    () => { throw new Error('unexpected commit') })),
+    { ok: false, revision: 5, events: [], error: 'ALREADY_OWNED' })
+
+  let slept = null
+  const morning = sleep(updated, { ...rest, expectedRevision: result.revision },
+    (next) => { slept = next; return true })
+  assert.equal(morning.ok, true)
+  assert.equal(morning.revision, 6)
+  assert.deepEqual(json(morning.events), [{ kind: 'morning', day: 2 }])
+  assert.deepEqual(json(slept.clock), { day: 2, elapsedMs: 0, phase: 'day', canSleep: false })
+  assert.equal(slept.balance, 0)
+  assert.equal(slept.duelBalance, current.duelBalance)
+  assert.equal(slept.venues[0].bed, true)
 })

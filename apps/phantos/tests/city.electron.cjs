@@ -1465,6 +1465,140 @@ test('Casino Mania shows the missing play chips for Club 08 offers in Windows', 
   assert.deepEqual(errors, [])
 })
 
+test('Casino Mania sells the Club 08 bed once and sleeps in it at night in Windows', async () => {
+  const profile = mkdtempSync(join(tmpdir(), 'casino-mania-bed-'))
+  const remote = []
+  const errors = []
+  const args = [`--user-data-dir=${profile}`, '--disable-gpu', '--disable-software-rasterizer']
+  const app = await _electron.launch({ executablePath: EXE, args })
+  const target = (page, id) => page.locator(`.world-fallback [data-world-target="${id}"]`)
+  const dialog = (page) => page.locator('.world-panel[open]')
+  const hint = (page) => dialog(page).locator('.world-panel-hint').textContent()
+  async function seed(page, save, clock) {
+    await page.evaluate(({ key, save, clock }) => {
+      const state = window.Lucky8Save.migrateV1(save, () => true)
+      state.clock = clock
+      localStorage.setItem(key, JSON.stringify(state))
+    }, { key: KEY, save, clock })
+    await page.reload()
+    await area(page, 'street', 'text').waitFor()
+  }
+  let morning
+  try {
+    const page = await app.firstWindow()
+    watch(page, remote, errors)
+    await app.context().setOffline(true)
+    await controlShiftTicks(page)
+    await area(page, 'street', 'text').waitFor()
+
+    // An owned Club 08 at night with 4,999.99 chips: the offer names the missing chip.
+    await seed(page, { balance: 499999, duelBalance: 2000000, guestBalance: 3000000,
+      tycoon: { owned: true, slots: ['slots'], guests: 0 },
+      history: [{ id: 'slots', label: 'QA', wager: 100, payout: 0 }] },
+      { day: 1, phase: 'night', elapsedMs: 900000, canSleep: true })
+    const seeded = await saved(page)
+    assert.equal(await page.locator('.world-clock').textContent(), 'Tag 1 · 22:00 Uhr · Nacht')
+    await target(page, 'plot-08').press('Enter')
+    await area(page, 'owner', 'text').waitFor()
+    assert.equal(await target(page, 'bed').count(), 0)
+    await target(page, 'office').press('Enter')
+    assert.equal(await dialog(page).locator('h2').textContent(), 'Büro')
+    await action(page, 'Bett kaufen').press('Enter')
+    assert.equal(await dialog(page).locator('h2').textContent(), 'Bett kaufen')
+    const buy = action(page, 'Bett kaufen · 5.000 Chips')
+    assert.equal(await buy.isDisabled(), true)
+    assert.match(await hint(page), /Dir fehlen 0,01 Chips/)
+    assert.deepEqual(await saved(page), seeded)
+
+    // Exactly 5,000 chips enables the confirmation; the first write is forced to fail.
+    await page.evaluate((key) => {
+      const state = JSON.parse(localStorage.getItem(key))
+      state.balance = 500000
+      localStorage.setItem(key, JSON.stringify(state))
+    }, KEY)
+    await page.reload()
+    await area(page, 'street', 'text').waitFor()
+    await target(page, 'plot-08').press('Enter')
+    await area(page, 'owner', 'text').waitFor()
+    await target(page, 'office').press('Enter')
+    await action(page, 'Bett kaufen').press('Enter')
+    const funded = await saved(page)
+    assert.equal(await buy.isEnabled(), true)
+    await page.evaluate((key) => {
+      window.qaRejectBed = true
+      window.qaBedWrites = 0
+      const setItem = Storage.prototype.setItem
+      Storage.prototype.setItem = function (name, value) {
+        if (name === key) {
+          window.qaBedWrites++
+          if (window.qaRejectBed) throw new DOMException('QA write failure', 'QuotaExceededError')
+        }
+        return setItem.call(this, name, value)
+      }
+    }, KEY)
+    await buy.press('Enter')
+    assert.deepEqual(await saved(page), funded)
+    assert.equal(await page.evaluate(() => window.qaBedWrites), 1)
+    assert.match(await dialog(page).locator('.world-panel-feedback').textContent(), /nicht gespeichert/)
+    await page.evaluate(() => { window.qaRejectBed = false })
+    await pressAndRepeatEnter(page, buy)
+    const purchased = await saved(page)
+    assert.deepEqual(purchased, { ...funded, revision: funded.revision + 1, balance: 0,
+      venues: funded.venues.map((venue) => venue.id === 'club-08' ? { ...venue, bed: true } : venue) })
+    assert.equal(await page.evaluate(() => window.qaBedWrites), 2)
+    assert.equal(purchased.duelBalance, seeded.duelBalance)
+    assert.equal(purchased.guestBalance, seeded.guestBalance)
+    assert.deepEqual(purchased.history, seeded.history)
+
+    // The office now lists the owned bed and keeps doing so after a reopen.
+    if (await dialog(page).count() === 0) await target(page, 'office').press('Enter')
+    assert.equal(await dialog(page).locator('h2').textContent(), 'Büro')
+    const ownedButton = action(page, 'Bett vorhanden')
+    assert.equal(await ownedButton.isDisabled(), true)
+    await page.keyboard.press('Escape')
+    await dialog(page).waitFor({ state: 'hidden' })
+    await target(page, 'office').press('Enter')
+    assert.equal(await ownedButton.isDisabled(), true)
+    await page.keyboard.press('Escape')
+    await dialog(page).waitFor({ state: 'hidden' })
+
+    // Held Enter on the bed's text target sleeps exactly once until morning.
+    const bed = target(page, 'bed')
+    assert.equal(await bed.textContent(), 'Hier schlafen')
+    await pressAndRepeatEnter(page, bed)
+    morning = await saved(page)
+    assert.deepEqual(morning, { ...purchased, revision: purchased.revision + 1,
+      clock: { day: 2, phase: 'day', elapsedMs: 0, canSleep: false } })
+    assert.equal(morning.duelBalance, purchased.duelBalance)
+    assert.equal(morning.guestBalance, purchased.guestBalance)
+    assert.equal(await page.locator('.world-clock').textContent(), 'Tag 2 · 06:00 Uhr')
+    assert.equal(await page.locator('.world-feedback').textContent(), 'Guten Morgen! Tag 2 beginnt.')
+    assert.equal(await target(page, 'bed').count(), 0, 'Sleeping is unavailable during the day')
+  } finally {
+    await app.close()
+  }
+
+  const relaunch = await _electron.launch({ executablePath: EXE, args })
+  try {
+    const page = await relaunch.firstWindow()
+    watch(page, remote, errors)
+    await relaunch.context().setOffline(true)
+    await controlShiftTicks(page)
+    await area(page, 'street', 'text').waitFor()
+    assert.deepEqual(await saved(page), morning)
+    assert.equal(await page.locator('.world-clock').textContent(), 'Tag 2 · 06:00 Uhr')
+    await target(page, 'plot-08').press('Enter')
+    await area(page, 'owner', 'text').waitFor()
+    assert.equal(await target(page, 'bed').count(), 0)
+    await target(page, 'office').press('Enter')
+    assert.equal(await action(page, 'Bett vorhanden').isDisabled(), true)
+  } finally {
+    await relaunch.close()
+  }
+  assert.deepEqual(remote, [])
+  assert.deepEqual(errors, [])
+})
+
 test('Casino Mania runs a fifteen-minute day and sleeps in a street corner in Windows', async () => {
   const profile = mkdtempSync(join(tmpdir(), 'casino-mania-day-night-'))
   const remote = []
@@ -1517,11 +1651,11 @@ test('Casino Mania runs a fifteen-minute day and sleeps in a street corner in Wi
     await page.evaluate(() => window.qaShiftTick())
     assert.deepEqual(await saved(page), night)
 
-    // The save host rejects sleeping anywhere but the two corners.
-    const elsewhere = await page.evaluate((revision) => ['office', 'corner-north'].map((placeId) =>
+    // The save host rejects invalid corners and a bed the player has not unlocked.
+    const elsewhere = await page.evaluate((revision) => ['office', 'corner-north', 'bed:club-08'].map((placeId) =>
       window.CasinoManiaCity.open().dispatch({ type: 'sleep', commandId: `qa-${placeId}`,
         expectedRevision: revision, payload: { placeId } })), night.revision)
-    assert.deepEqual(elsewhere.map(({ ok, error }) => [ok, error]), [[false, 'INVALID_PLACE'], [false, 'INVALID_PLACE']])
+    assert.deepEqual(elsewhere.map(({ ok, error }) => error || ok), Array(3).fill('INVALID_PLACE'))
     assert.deepEqual(await saved(page), night)
 
     // Held Enter sleeps exactly once into the next morning.
@@ -1545,6 +1679,64 @@ test('Casino Mania runs a fifteen-minute day and sleeps in a street corner in Wi
     await area(page, 'street', 'text').waitFor()
     assert.deepEqual(await saved(page), day2)
     assert.equal(await page.locator('.world-clock').textContent(), 'Tag 2 · 06:00 Uhr')
+  } finally {
+    await relaunch.close()
+  }
+  assert.deepEqual(remote, [])
+  assert.deepEqual(errors, [])
+})
+
+test('Casino Mania keeps the Club 08 bed after a full Windows restart', async () => {
+  const profile = mkdtempSync(join(tmpdir(), 'casino-mania-club-bed-'))
+  const args = [`--user-data-dir=${profile}`, '--disable-gpu', '--disable-software-rasterizer']
+  const remote = []
+  const errors = []
+  const target = (page, id) => page.locator(`.world-fallback [data-world-target="${id}"]`)
+  const app = await _electron.launch({ executablePath: EXE, args })
+  let purchased
+  try {
+    const page = await app.firstWindow()
+    watch(page, remote, errors)
+    await app.context().setOffline(true)
+    await controlShiftTicks(page)
+    await page.evaluate((key) => {
+      const state = window.Lucky8Save.migrateV1({
+        balance: 500000, duelBalance: 2000000, guestBalance: 3000000, tycoon: { owned: true },
+      }, () => true)
+      state.clock = { day: 4, elapsedMs: 900000 }
+      localStorage.setItem(key, JSON.stringify(state))
+    }, KEY)
+    await page.reload()
+    await area(page, 'street', 'text').waitFor()
+    const before = await saved(page)
+    await target(page, 'plot-08').press('Enter')
+    assert.equal(await target(page, 'bed').count(), 0)
+    await target(page, 'office').press('Enter')
+    await action(page, 'Bett kaufen').press('Enter')
+    await pressAndRepeatEnter(page, action(page, 'Bett kaufen · 5.000 Chips'))
+    purchased = await saved(page)
+    assert.deepEqual(purchased, {
+      ...before, revision: before.revision + 1, balance: 0,
+      venues: before.venues.map(venue => venue.id === 'club-08' ? { ...venue, bed: true } : venue),
+    })
+  } finally {
+    await app.close()
+  }
+
+  const relaunch = await _electron.launch({ executablePath: EXE, args })
+  try {
+    const page = await relaunch.firstWindow()
+    watch(page, remote, errors)
+    await relaunch.context().setOffline(true)
+    await controlShiftTicks(page)
+    await area(page, 'street', 'text').waitFor()
+    assert.deepEqual(await saved(page), purchased)
+    await target(page, 'plot-08').press('Enter')
+    await pressAndRepeatEnter(page, target(page, 'bed'))
+    assert.deepEqual(await saved(page), {
+      ...purchased, revision: purchased.revision + 1,
+      clock: { day: 5, elapsedMs: 0, phase: 'day', canSleep: false },
+    })
   } finally {
     await relaunch.close()
   }
