@@ -1,0 +1,64 @@
+:root {
+  color-scheme: dark;
+  --ink: #16252a;
+  --text: #f4ead5;
+  --brass: #e0b471;
+  --line: #836d51;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  min-height: 100vh;
+  margin: 0;
+  background:
+    repeating-linear-gradient(125deg, transparent 0 39px, #fff1 40px 41px),
+    linear-gradient(145deg, var(--ink), #274046 55%, #313022);
+  color: var(--text);
+  font-family: Georgia, serif;
+}
+
+main {
+  width: min(60rem, 100%);
+  margin: 0 auto;
+  padding: clamp(.75rem, 3vw, 2rem);
+}
+
+h1 {
+  margin: .1em 0;
+  color: var(--brass);
+  font-size: clamp(1.8rem, 5vw, 3rem);
+  font-weight: 400;
+  line-height: .95;
+}
+
+.game-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .6rem; margin-bottom: 1rem; }
+.game-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .6rem; margin-bottom: 1rem; }
+.game-toolbar p { margin: 0; }
+.game-toolbar input { width: 6rem; padding: .35rem; font: inherit; }
+#restart-guest { margin-bottom: 1rem; font: inherit; }
+#last-round, #wallet-status { margin: .7rem 0 0; }
+#last-round:empty { display: none; }
+#wallet-status:empty { margin: 0; }
+#wallet-status { color: var(--brass); }
+
+.city-room { width: min(76rem, 100%); padding: clamp(.65rem, 2.5vw, 1.75rem); }
+#return { font: inherit; }
+main[hidden] { display: none; }
+#station-controls { min-inline-size: 0; margin: 0; padding: 0; border: 0; }
+#save-notice { position: relative; z-index: 5; margin: 1.6rem 0 .8rem; padding: .75rem; border: 1px solid var(--line); background: var(--ink); color: var(--brass); }
+
+@media (max-width: 300px) {
+  .game-room { padding: .5rem; }
+  .game-room .bounce-plinko-topline,
+  .game-room .bounce-plinko .bounce-controls,
+  .game-room .spin-action-row {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .game-room .bounce-risk-group { flex: 0 0 auto; }
+  .game-room .bounce-odds-pill { align-self: flex-start; }
+  .game-room .bounce-plinko .bounce-button,
+  .game-room .spin-spin-button { min-width: 0; }
+  .game-room .spin-selection-copy { white-space: normal; overflow-wrap: anywhere; }
+}

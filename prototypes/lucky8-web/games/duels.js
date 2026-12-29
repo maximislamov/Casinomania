@@ -1,8 +1,7 @@
 (() => {
   'use strict'
 
-  const roll = (sample, sides) => 1 + Math.floor(sample * sides)
-  const sides = ['Kopf', 'Zahl']
+  const { deal, resolve, sides } = window.Lucky8Duels
   const designs = {
     coin: {
       color: '#fb4ec4',
@@ -10,11 +9,6 @@
       rules: 'Spieler 1 wählt Kopf oder Zahl. Spieler 2 übernimmt die andere Seite und wirft die Münze. Beide Seiten haben dieselbe Chance.',
       prompt: seat => seat ? 'Wirf die Münze für beide Seiten.' : 'Wähle deine Seite.',
       options: seat => seat ? ['Münze werfen'] : sides,
-      score(seat, moves, cards, random) {
-        const side = seat ? 1 - moves[0] : moves[0]
-        const face = roll(random[0], 2) - 1
-        return { points: Number(side === face), value: sides[side], detail: 'Wurf · ' + sides[face] }
-      },
     },
     duel: {
       color: '#51bdff',
@@ -22,13 +16,6 @@
       rules: 'Sicher bringt 6 Punkte plus einen Sechserwürfel. Duo würfelt mit zwei Achterwürfeln. Risiko würfelt mit einem 18er. Die höhere Summe gewinnt.',
       prompt: () => 'Welchen Wurf riskierst du?',
       options: () => ['Sicher · 7–12', 'Duo · 2–16', 'Risiko · 1–18'],
-      score(seat, moves, cards, random) {
-        const a = random[seat * 2]
-        const b = random[seat * 2 + 1]
-        const dice = [[6, roll(a, 6)], [roll(a, 8), roll(b, 8)], [roll(a, 18)]][moves[seat]]
-        const points = dice.reduce((sum, die) => sum + die)
-        return { points, value: points, detail: dice.length === 1 ? 'Risiko · W18' : dice.join(' + ') }
-      },
     },
     blitz: {
       color: '#30d99c',
@@ -36,12 +23,6 @@
       rules: 'Beide erhalten zwei offene Zahlenkarten von 2 bis 10. Jede Karte wird unabhängig gezogen. Ihr könnt halten oder genau eine weitere Karte nehmen. Wer näher an 21 bleibt, gewinnt. Über 21 verliert. Überziehen beide, gibt es ein Unentschieden.',
       prompt: () => 'Halten oder eine Karte riskieren?',
       options: () => ['Halten', 'Ziehen'],
-      score(seat, moves, cards, random) {
-        const hand = cards.slice(seat * 2, seat * 2 + 2)
-        if (moves[seat]) hand.push(roll(random[seat], 9) + 1)
-        const sum = hand.reduce((total, value) => total + value)
-        return { points: sum > 21 ? 0 : sum, value: sum, detail: hand.join(' + ') }
-      },
     },
     gold: {
       color: '#ffad35',
@@ -49,12 +30,6 @@
       rules: 'Jeder wählt verdeckt 1 bis 5 Truhen. Jede eigene Truhe enthält mit 25 % Wahrscheinlichkeit eine Falle. Eine einzige Falle kostet die ganze Beute. Sonst bringt jede Truhe ein Goldstück. Mehr Gold gewinnt.',
       prompt: () => 'Wie viele Truhen öffnest du?',
       options: () => ['1', '2', '3', '4', '5'],
-      score(seat, moves, cards, random) {
-        const count = moves[seat] + 1
-        const trap = random.slice(seat * 5, seat * 5 + count).findIndex(n => n < 0.25)
-        const points = trap < 0 ? count : 0
-        return { points, value: points + ' Gold', detail: trap < 0 ? 'Alle sicher' : 'Falle in Truhe ' + (trap + 1) }
-      },
     },
   }
 
@@ -82,7 +57,8 @@
     const player = index => local ? 'Spieler ' + (index + 1) : index === seat ? 'Du' : 'Gegenüber'
     const validMove = (index, move) => Number.isInteger(move) && move >= 0 && move < game.options(index).length
 
-    function render(content, footer = '') {
+    function render(content, footer = '', keepLocalFocus = local) {
+      const restore = keepLocalFocus && root.contains(document.activeElement)
       root.innerHTML = `<div class="duo">
         <div class="duo-top">${icon('users')} ${local ? 'Ein Gerät' : network ? 'Online' : 'Multiplayer'} · 1v1
           <span>${stake ? 'Pot · ' + amount(2 * stake) : title}</span>
@@ -90,9 +66,15 @@
         <div class="duo-body" aria-live="polite">${content}</div>
         ${footer ? '<div class="duo-footer">' + footer + '</div>' : ''}
       </div>`
+      if (restore) {
+        const next = root.querySelector('.duo-body button.primary') || root.querySelector('.duo-body h3')
+        if (next?.tagName === 'H3') next.tabIndex = -1
+        next?.focus({ preventScroll: true })
+      }
     }
 
     function menu(error = '') {
+      const wasLocal = local
       phase = 'menu'
       seat = 0
       local = false
@@ -105,7 +87,7 @@
         <div class="duo-actions">${button('local', 'Ein Gerät', true)}${button('host', 'Online einladen')}</div>`,
         `<form class="duo-join"><input aria-label="Raumcode" placeholder="Raumcode" maxlength="6"
           autocomplete="off" autocapitalize="characters" spellcheck="false" required>
-          <button class="secondary">Beitreten</button></form>`)
+          <button class="secondary">Beitreten</button></form>`, wasLocal)
     }
 
     function leave(message) {
@@ -144,7 +126,7 @@
     function begin() {
       moves = [null, null]
       partnerLocked = false
-      cards = id === 'blitz' ? Array.from({ length: 4 }, () => roll(api.random(), 9) + 1) : []
+      cards = deal(id, () => api.random())
       if (!local) network.send({ type: 'deal', round, cards })
       actionScreen()
     }
@@ -158,13 +140,22 @@
     }
 
     function settle(random) {
-      const results = [0, 1].map(i => game.score(i, moves, cards, random))
-      const difference = Math.sign(results[0].points - results[1].points)
-      const winner = difference === 0 ? -1 : difference > 0 ? 0 : 1
+      const { results, winner, multipliers } = resolve(id, moves, cards, random)
       const label = winner === -1 ? 'Unentschieden' : local ? player(winner) + ' gewinnt!' :
         winner === seat ? 'Du gewinnst!' : 'Runde verloren'
       const perspective = local ? 0 : seat
-      api.finish(1 + (perspective ? -difference : difference), label)
+      const multiplier = multipliers[perspective]
+      if (local) {
+        phase = 'settling'
+        render('<h3>Abrechnung ausstehend</h3>')
+        api.finish(multiplier, label, () => showResult(results, winner, label))
+      } else {
+        api.finish(multiplier, label)
+        showResult(results, winner, label)
+      }
+    }
+
+    function showResult(results, winner, label) {
       const panels = results.map((r, i) => banner(i, r.value, r.detail, i === winner)).join('')
       lastResult = `<small>Runde ${round} · ${amount(stake * 2)} Chips</small>
         <div class="duo-versus duo-reveal">${panels}</div><h3>${label}</h3>`
@@ -308,6 +299,11 @@
       if (codePattern.test(code)) online(code)
       else menu('Bitte gib den sechsstelligen Raumcode ein.')
     }
+    root.onkeydown = event => {
+      if (event.key !== 'Enter' || !event.repeat) return
+      const action = event.target.closest('button[data-do]')?.dataset.do
+      if (action === 'local' || (local && action)) event.preventDefault()
+    }
     root.onclick = event => {
       const action = event.target.closest('[data-do]')?.dataset.do
       if (!action) return
@@ -325,7 +321,7 @@
     } else menu()
     return () => {
       network?.close()
-      root.onclick = root.onsubmit = null
+      root.onclick = root.onsubmit = root.onkeydown = null
     }
   }
 
