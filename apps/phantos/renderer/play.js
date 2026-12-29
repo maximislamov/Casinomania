@@ -225,6 +225,7 @@
       focusTarget: returnTarget,
       clock: true,
       bar: true,
+      immersive: true,
       play: showGame,
     })
     returnTarget = undefined

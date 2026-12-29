@@ -1159,6 +1159,93 @@ test('Casino Mania keeps station controls in view at 150 percent zoom', async ()
   assert.deepEqual(errors, [])
 })
 
+test('Casino Mania shows only the game and explains the controls at the start', async () => {
+  const profile = mkdtempSync(join(tmpdir(), 'casino-mania-game-view-'))
+  const remote = []
+  const errors = []
+  const app = await _electron.launch({ executablePath: EXE, args: [`--user-data-dir=${profile}`] })
+  try {
+    const page = await app.firstWindow()
+    watch(page, remote, errors)
+    await app.context().setOffline(true)
+    await controlShiftTicks(page)
+    await area(page, 'street').waitFor()
+    const window = await app.browserWindow(page)
+    const intro = page.locator('.world-intro')
+    const prompt = page.locator('.world-prompt')
+    const shot = async (name) => {
+      if (!process.env.PHANTOS_SHOTS) return
+      await page.waitForTimeout(400)
+      await page.screenshot({ path: join(process.env.PHANTOS_SHOTS, `${name}.png`) })
+    }
+
+    // The controls are explained first and fit every window; Enter starts the game.
+    await intro.waitFor()
+    assert.deepEqual(await intro.locator('div:visible dt').allInnerTexts().then((keys) => keys.map((key) => key.replace(/\s/g, ''))),
+      ['WASD', 'E', 'Esc', 'H'])
+    for (const [width, height] of [[360, 480], [1100, 760]]) {
+      await window.evaluate((win, size) => win.setSize(...size), [width, height])
+      await page.waitForFunction((limit) => Math.abs(innerWidth - limit) < 40, width)
+      assert.ok(await intro.evaluate((node) => {
+        const { left, top, right, bottom } = node.getBoundingClientRect()
+        return left >= 0 && top >= 0 && right <= innerWidth && bottom <= innerHeight
+      }), `The introduction fits ${width}x${height}`)
+      await shot(`01-intro-${width}`)
+    }
+    await page.keyboard.press('Enter')
+    assert.equal(await intro.isVisible(), false)
+    assert.equal(await page.locator('.world-stage').evaluate((node) => node === document.activeElement), true)
+
+    // Only the running world, the time and the chips remain on screen.
+    const view = await page.evaluate(() => {
+      const canvas = document.querySelector('.world-canvas').getBoundingClientRect()
+      const shown = (selector) => {
+        const node = document.querySelector(selector)
+        const { width, height } = node.getBoundingClientRect()
+        return width > 1 && height > 1 && getComputedStyle(node).visibility === 'visible'
+      }
+      return {
+        full: canvas.left === 0 && canvas.top === 0 && canvas.width === innerWidth && canvas.height === innerHeight,
+        scrolls: document.documentElement.scrollHeight > innerHeight,
+        hud: ['.world-clock', '.world-wallet'].map(shown),
+        rest: ['.world-kicker', '#lucky-world-title', '.world-guide', '.world-stage-badge', '.world-help',
+          '.world-dpad', '.world-progress', '.world-prompt'].map(shown),
+      }
+    })
+    assert.deepEqual(view, { full: true, scrolls: false, hud: [true, true], rest: Array(8).fill(false) })
+    await shot('02-street')
+
+    // H brings the controls back; Escape or walking closes them again.
+    await page.keyboard.press('h')
+    assert.equal(await intro.isVisible(), true)
+    await page.keyboard.press('Escape')
+    assert.equal(await intro.isVisible(), false)
+    await page.keyboard.press('h')
+    await walk(page, ['w'], 'Lucky8 betreten')
+    assert.equal(await intro.isVisible(), false)
+    assert.equal(await prompt.isVisible(), true)
+    await shot('03-prompt')
+    await page.keyboard.press('e')
+    await area(page, 'casino').waitFor()
+    await shot('04-casino')
+
+    // A game shows its own name, and returning to the city does not repeat the introduction.
+    await walk(page, ['w'], 'Lucky 7 spielen')
+    await page.keyboard.press('e')
+    await page.locator('.lucky7-spin').waitFor()
+    assert.equal(await page.locator('#game h1').textContent(), 'Lucky 7')
+    await shot('05-lucky7')
+    await page.locator('#return').click()
+    await area(page, 'casino').waitFor()
+    assert.equal(await intro.isVisible(), false)
+    assert.equal(await saved(page), null, 'Reading the controls never writes a save')
+  } finally {
+    await app.close()
+  }
+  assert.deepEqual(remote, [])
+  assert.deepEqual(errors, [])
+})
+
 test('Casino Mania keeps 3D interaction controls readable in a narrow window', async () => {
   const profile = mkdtempSync(join(tmpdir(), 'casino-mania-narrow-world-'))
   const remote = []
@@ -1186,17 +1273,19 @@ test('Casino Mania keeps 3D interaction controls readable in a narrow window', a
         const rect = command.querySelector(selector).getBoundingClientRect()
         return { left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom, width: rect.width }
       }
-      return { width: command.clientWidth, scroll: command.scrollWidth,
-        controls: box('.world-controls'), prompt: box('.world-prompt'), button: box('.world-interact') }
+      return { width: innerWidth, height: innerHeight, page: document.documentElement.scrollWidth,
+        prompt: box('.world-prompt'), copy: box('.world-prompt-copy'), button: box('.world-interact') }
     })
     const narrow = await layout()
-    assert.ok(narrow.prompt.top >= narrow.controls.bottom - 1 && narrow.button.width >= 100
-      && narrow.scroll <= narrow.width + 1, `Narrow interaction must fit beneath movement controls (${JSON.stringify(narrow)})`)
+    const fits = ({ width, height, page: scroll, prompt }) => prompt.left >= 0 && prompt.right <= width
+      && prompt.top >= 0 && prompt.bottom <= height && scroll <= width
+    assert.ok(fits(narrow) && narrow.button.top >= narrow.copy.bottom - 1 && narrow.button.width >= 100,
+      `Narrow interaction must fit inside the game view (${JSON.stringify(narrow)})`)
     await window.evaluate((win) => win.setSize(800, 600))
     await page.waitForFunction(() => !matchMedia('(max-width: 320px)').matches)
     const wide = await layout()
-    assert.ok(wide.prompt.left >= wide.controls.right - 1 && Math.abs(wide.prompt.top - wide.controls.top) <= 1,
-      `Wide interaction must stay alongside movement controls (${JSON.stringify(wide)})`)
+    assert.ok(fits(wide) && wide.button.left >= wide.copy.right - 1,
+      `Wide interaction must keep its button alongside the text (${JSON.stringify(wide)})`)
     await window.evaluate((win) => win.setSize(360, 480))
     await page.waitForFunction(() => matchMedia('(max-width: 320px)').matches)
     await interact.click()

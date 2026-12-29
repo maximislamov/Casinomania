@@ -59,6 +59,7 @@
   const number = new Intl.NumberFormat('de-DE')
   let locationInWorld = { area: 'street', x: 0, z: 7, facing: 0 }
   let preferTextNavigation = false
+  let introSeen = false
 
   // Art direction is shared between the strip, the public floor and the private floor.
   const INK = 0x132126
@@ -1292,6 +1293,7 @@
     const section = element('section', 'world-shell')
     section.id = 'lucky-world'
     section.setAttribute('aria-labelledby', 'lucky-world-title')
+    section.classList.toggle('world-immersive', options.immersive === true)
     const header = element('header', 'world-heading')
     const headingText = element('div', 'world-heading-copy')
     const kicker = element('p', 'world-kicker', 'LUCKY8 / NACHTSCHICHT')
@@ -1390,6 +1392,29 @@
     const fallbackList = element('ul', 'world-fallback-list')
     fallback.append(fallbackTitle, fallbackText, fallbackList)
 
+    const intro = options.immersive ? element('section', 'world-intro') : null
+    if (intro) {
+      intro.hidden = true
+      intro.setAttribute('aria-labelledby', 'lucky-world-intro-title')
+      const introTitle = element('h2', '', 'So steuerst du')
+      introTitle.id = 'lucky-world-intro-title'
+      const list = element('dl')
+      for (const [keys, text, kind] of [
+        [['W', 'A', 'S', 'D'], 'Laufen, auch mit den Pfeiltasten', 'world-intro-keys'],
+        [['↑', '←', '↓', '→'], 'Laufen: Pfeile unten links gedrückt halten', 'world-intro-touch'],
+        [['E'], 'Türen, Spiele und Kassen benutzen, sobald unten ein Hinweis erscheint'],
+        [['Esc'], 'Fenster schließen'],
+        [['H'], 'Diese Steuerung wieder anzeigen'],
+      ]) {
+        const row = element('div', kind)
+        const term = element('dt')
+        term.append(...keys.map((key) => element('kbd', '', key)))
+        row.append(term, element('dd', '', text))
+        list.append(row)
+      }
+      intro.append(introTitle, list, actionButton('Los geht’s', dismissIntro))
+    }
+
     const panel = element('dialog', 'world-panel')
     panel.setAttribute('aria-labelledby', 'lucky-world-panel-title')
     const panelHeader = element('div', 'world-panel-head')
@@ -1407,7 +1432,7 @@
     panelFeedback.setAttribute('role', 'status')
     panelFeedback.hidden = true
     panel.append(panelHeader, panelContent, panelFeedback)
-    section.append(header, stage, command, fallback, status, progressBox, panel)
+    section.append(header, stage, command, fallback, status, progressBox, ...(intro ? [intro] : []), panel)
     root.replaceChildren(section)
 
     const directions = [
@@ -1451,6 +1476,20 @@
       panelFeedback.hidden = !message
       panelFeedback.dataset.tone = tone
       panelFeedback.textContent = message || ''
+    }
+
+    function showIntro() {
+      if (!intro || !view) return
+      intro.hidden = false
+      intro.querySelector('button').focus({ preventScroll: true })
+    }
+
+    function dismissIntro() {
+      if (!intro || intro.hidden) return
+      introSeen = true
+      const focused = intro.contains(document.activeElement)
+      intro.hidden = true
+      if (focused && view) stage.focus({ preventScroll: true })
     }
 
     function actionButton(text, callback, strong = true) {
@@ -1551,6 +1590,7 @@
       if (key === promptKey) return
       promptKey = key
       prompt.dataset.near = String(!!target && !info.locked)
+      prompt.dataset.idle = String(!target)
       promptTitle.textContent = target ? info.title : 'Geh näher heran'
       promptText.textContent = target ? info.detail : AREAS[position.area].hint
       interactionText.textContent = target && !info.locked ? info.caption : 'Interagieren'
@@ -1704,6 +1744,7 @@
       const needsFocus = stage === document.activeElement || command.contains(document.activeElement)
       stopView()
       clearInput()
+      if (intro) intro.hidden = true
       stage.hidden = true
       command.hidden = true
       fallback.hidden = false
@@ -2228,6 +2269,7 @@
       if (!target || disposed || panelState) return
       const info = targetInfo(target)
       if (info.locked || (view && !canReach(position, target))) return
+      dismissIntro()
       locationInWorld = { ...position }
       switch (target.kind) {
         case 'entrance': enter('casino'); break
@@ -2290,6 +2332,7 @@
     }
 
     function nudge(direction) {
+      dismissIntro()
       const x = direction === 'left' ? -0.15 : direction === 'right' ? 0.15 : 0
       const z = direction === 'up' ? -0.15 : direction === 'down' ? 0.15 : 0
       move(x, z)
@@ -2307,7 +2350,7 @@
       const active = document.activeElement
       return !!(view && !panelState && !document.querySelector('dialog[open]') &&
         (active === document.body || active === root || active === stage ||
-          active === interaction || active?.hasAttribute('data-world-move')))
+          active === interaction || intro?.contains(active) || active?.hasAttribute('data-world-move')))
     }
 
     function animate(now) {
@@ -2380,6 +2423,12 @@
           event.preventDefault()
           if (!event.repeat) activate(target, interaction)
         }
+      } else if (intro && key === 'h') {
+        event.preventDefault()
+        if (!event.repeat) intro.hidden ? showIntro() : dismissIntro()
+      } else if (intro && key === 'escape' && !intro.hidden) {
+        event.preventDefault()
+        dismissIntro()
       }
     })
     on(fallbackList, 'keydown', (event) => {
@@ -2415,6 +2464,7 @@
       const target = view ? stage : fallbackButton(options.focusTarget) || fallbackTitle
       target.focus({ preventScroll: true })
     }
+    if (!introSeen) showIntro()
 
     return { refresh, dispose() {
       if (disposed) return

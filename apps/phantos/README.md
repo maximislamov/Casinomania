@@ -26,6 +26,10 @@ serving while you are away. There is no raid system or installer yet. If the act
 city warns at startup, disables construction and betting, and does not
 overwrite the existing save.
 
+The running city fills the whole window; only the time, the chips and the
+prompt for a target in reach are shown on top. The controls are explained at
+every start and again with H.
+
 Before owning a business, a player with less than one chip can restore the
 original 10,000-chip bankroll from any game station.
 
