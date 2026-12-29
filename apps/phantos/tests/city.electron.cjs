@@ -2564,6 +2564,7 @@ test('Casino Mania builds Bar 09, serves drinks and hires a barkeeper in Windows
     assert.equal(barOf(state).vault, before.vault + 4000)
     assert.equal(barOf(state).lastNet, 4000)
     assert.equal(barOf(state).guests, before.guests + 1)
+    assert.equal(barOf(state).order, null)
   } finally {
     await app.close()
   }

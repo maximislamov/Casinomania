@@ -70,7 +70,29 @@ test('hires one bartender for 5,000 chips who earns 40 chips every second shift'
     vaults.push(venue(state).vault)
   }
   assert.deepEqual(vaults, [0, 4000, 4000, 8000])
-  assert.equal(venue(state).order, 'beer')
+  assert.equal(venue(state).order, null)
+})
+
+test('settles every order once when the bartender and the player share the counter', () => {
+  const hired = run({ ...build(world(3000000)).next, balance: 500000 }, 'bartender', { venueId: 'bar-09' }).next
+  const waiting = shifts.step(hired, () => 0).world
+  assert.equal(venue(waiting).order, 'beer')
+
+  const byBartender = shifts.step(waiting, () => 0).world
+  assert.deepEqual([venue(byBartender).vault, venue(byBartender).guests, venue(byBartender).order], [4000, 1, null])
+  const again = run(byBartender, 'serve', { venueId: 'bar-09', drink: 'beer' })
+  assert.equal(again.result.error, 'NO_ORDER')
+  assert.equal(again.next, byBartender)
+
+  let state = hired
+  for (let shift = 1; shift <= 6; shift++) {
+    state = shifts.step(state, () => 0).world
+    const served = run(state, 'serve', { venueId: 'bar-09', drink: 'beer' })
+    assert.equal(served.result.error, shift % 2 ? null : 'NO_ORDER')
+    state = served.next
+    assert.equal(venue(state).guests, shift)
+  }
+  assert.equal(venue(state).vault, 3 * 5000 + 3 * 4000)
 })
 
 test('collects the bar vault without touching Club 08 and refuses foreign venues', () => {

@@ -58,8 +58,8 @@
     }
     if (hasBartender(venue)) {
       const shifts = count(venue.bartenderShifts) + 1
-      next = shifts < BARTENDER_SHIFTS ? { ...next, bartenderShifts: shifts }
-        : { ...(earn(next, DRINK_PRICE - WAGE) ?? next), bartenderShifts: 0 }
+      const served = shifts < BARTENDER_SHIFTS ? null : earn(next, DRINK_PRICE - WAGE)
+      next = { ...(served ? { ...served, order: null } : next), bartenderShifts: shifts % BARTENDER_SHIFTS }
     }
     return next
   }

@@ -255,6 +255,7 @@ test('Bar 09 builds, serves drinks, hires a barkeeper and survives reload', asyn
     assert.equal(state.vault, beforeShifts.vault + 4000, 'The bartender earns 40 chips on every second shift')
     assert.equal(state.lastNet, 4000)
     assert.equal(state.guests, beforeShifts.guests + 1)
+    assert.equal(state.order, null, 'The bartender settles the order he served')
     const untouched = ({ id, kind, plotId, slots, staff, protection }) =>
       JSON.stringify({ id, kind, plotId, slots, staff, protection })
     assert.equal(untouched(await club()), untouched(baselineClub), 'Club 08 structure stays untouched')
@@ -271,6 +272,21 @@ test('Bar 09 builds, serves drinks, hires a barkeeper and survives reload', asyn
     state = await save()
     assert.equal(state.balance, 4000)
     assert.equal((await bar()).vault, 0)
+
+    // At the counter an order the bartender served cannot be served again.
+    await city.keyboard.press('Escape')
+    await panel.waitFor({ state: 'hidden' })
+    await target('bar-counter').press('Enter')
+    await tick()
+    const shared = (await bar()).order
+    assert.ok(shared)
+    await tick()
+    const settled = await raw()
+    assert.equal((await bar()).vault, 4000)
+    assert.equal(await panel.locator(`[data-world-drink="${shared}"]`).getAttribute('aria-disabled'), 'true')
+    await panel.locator(`[data-world-drink="${shared}"]`).press('Enter')
+    assert.equal(await raw(), settled)
+    await tick()
 
     // A reload keeps venue, staff, plot and wallets; the street position resets.
     const persisted = await raw()
