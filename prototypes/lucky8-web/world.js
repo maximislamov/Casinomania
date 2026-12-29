@@ -504,7 +504,9 @@
     }
     fixed.add(kit.batch(vacant), kit.batch(club), kit.batch(night),
       ...(vacantBar ? [kit.batch(vacantBar)] : []), ...(barBuilding ? [kit.batch(barBuilding)] : []))
-    return { group: fixed, blockers, update(venueId, plot) {
+    const barrels = [-1, 1].map((side) => ({ x: BAR_PARCEL_FOOTPRINT.x + side * (BAR_PARCEL_FOOTPRINT.w / 2 - 0.55),
+      z: BAR_PARCEL_FOOTPRINT.z - BAR_PARCEL_FOOTPRINT.d / 2 - 0.75, w: 0.62, d: 0.62 }))
+    return { group: fixed, blockers, solids: () => barBuilding?.visible ? barrels : [], update(venueId, plot) {
       vacant.visible = venueId === null
       club.visible = venueId !== null
       clubSign.visible = venueId === LEGACY_VENUE_ID
@@ -926,7 +928,8 @@
       }
     }
 
-    return { group: fixed, blockers, pads, update, shift, tick(dt, time, reduced) {
+    const bedSolid = [{ x: BED_TARGET.x, z: BED_TARGET.z, w: 1.12, d: 1.96 }]
+    return { group: fixed, blockers, pads, solids: () => bedGroup.visible ? bedSolid : [], update, shift, tick(dt, time, reduced) {
       pads.forEach((pad) => {
         const age = time - pad.at
         pad.pulse.visible = age >= 0 && age < 2.4
@@ -1040,11 +1043,13 @@
     guest.root.visible = false
     actorRoot.add(guest.root)
     const barkeeper = character(kit, STAFF)
-    barkeeper.root.position.set(4.4, 0, -5.2)
+    barkeeper.root.position.set(-2.8, 0, -5.1)
     barkeeper.root.rotation.y = Math.PI
     barkeeper.root.visible = false
     actorRoot.add(barkeeper.root)
-    return { group: fixed, blockers, update(state, tier, bed, barState) {
+    const solids = () => [guest, barkeeper].filter(({ root }) => root.visible)
+      .map(({ root }) => ({ x: root.position.x, z: root.position.z, w: 0.6, d: 0.6 }))
+    return { group: fixed, blockers, solids, update(state, tier, bed, barState) {
       guest.root.visible = !!barState?.order
       barkeeper.root.visible = !!barState?.bartender
     }, tick(dt, time, reduced) {
@@ -1176,15 +1181,16 @@
           const radius = 0.30
           const [minX, maxX, minZ, maxZ] = AREAS[area].bounds
           if (x < minX || x > maxX || z < minZ || z > maxZ) return false
-          const touches = (block) => {
+          const touches = (block, appeared) => {
             if (!block) return false
             const inside = (px, pz) => Math.abs(px - block.x) < block.w / 2 + radius
               && Math.abs(pz - block.z) < block.d / 2 + radius
             if (!inside(x, z)) return false
             // You can step off a pad even if a machine was installed under your feet.
-            return !inside(origin.x, origin.z) || distance({ x, z }, block) <= distance(origin, block)
+            return !inside(origin.x, origin.z) || !appeared && distance({ x, z }, block) <= distance(origin, block)
           }
-          return !world.blockers.some(touches) && !world.pads?.some((pad) => touches(pad.collider))
+          return !world.blockers.some((block) => touches(block))
+            && !world.solids?.().some((block) => touches(block, true)) && !world.pads?.some((pad) => touches(pad.collider))
         },
         frame(position, dt, time, moving, reduced) {
           avatar.root.position.set(position.x, 0, position.z)
